@@ -17,6 +17,7 @@ export default function CounterAuditLedgerCard({ date, tenant, isClosed, onLedge
   });
 
   useEffect(() => {
+    if (tenant === 'wadaana') return;
     let mounted = true;
     setLoading(true);
     fetchCounterAuditLedger(date, tenant)
@@ -80,6 +81,8 @@ export default function CounterAuditLedgerCard({ date, tenant, isClosed, onLedge
       setSaving(false);
     }
   };
+
+  if (tenant === 'wadaana') return null;
 
   const isSaved = !!ledger?.id;
 
