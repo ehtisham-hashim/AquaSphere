@@ -192,7 +192,7 @@ export default function TopNav({ onMobileMenuClick, onToggleCollapse, isCollapse
           >
             <Bell size={18} />
             {activeAlerts.length > 0 && (
-              <span className="absolute top-1 right-1 w-4 h-4 bg-rose-500 text-white font-bold text-[9px] rounded-full flex items-center justify-center animate-pulse">
+              <span className="absolute -top-1 left-1/2 min-w-4 h-4 px-1 bg-rose-500 text-white font-bold text-[10px] rounded-full flex items-center justify-center animate-pulse">
                 {activeAlerts.length}
               </span>
             )}

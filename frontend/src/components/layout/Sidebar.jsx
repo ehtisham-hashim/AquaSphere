@@ -195,20 +195,20 @@ export default function Sidebar({ isOpen, onClose, isCollapsed = false }) {
       <aside 
         className={`fixed md:relative top-0 left-0 h-dvh bg-white border-r border-slate-200 flex flex-col z-50 transition-all duration-200 flex-shrink-0 select-none ${
           isOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
-        } ${isCollapsed ? 'md:w-20' : 'md:w-72'} w-72`}
+        } ${isCollapsed ? 'md:w-16' : 'md:w-44'} w-72`}
       >
         {/* Brand Header */}
-        <div className="h-14 flex items-center justify-between px-4 border-b border-slate-100 bg-white">
-          <div className={`flex items-center gap-2.5 ${isCollapsed ? 'md:justify-center md:w-full' : ''}`}>
-            <div className="grid place-items-center rounded-xl p-2 bg-brand-light text-brand shrink-0">
+        <div className="h-14 flex items-center justify-between px-4 md:px-2.5 border-b border-slate-100 bg-white">
+          <div className={`flex items-center gap-2.5 md:gap-2 min-w-0 ${isCollapsed ? 'md:justify-center md:w-full' : ''}`}>
+            <div className="grid place-items-center rounded-xl p-2 md:p-1.5 bg-brand-light text-brand shrink-0">
               {isWadaana ? <Building2 className="w-5 h-5" /> : <Droplets className="w-5 h-5" />}
             </div>
             {(!isCollapsed || isOpen) && (
               <div className="min-w-0">
-                <p className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                <p className="text-sm sm:text-base md:text-sm font-bold text-slate-900 truncate">
                   {isWadaana ? 'Wadaana Ind.' : 'AquaSphere OS'}
                 </p>
-                <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <p className="text-[10px] sm:text-xs md:text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   {isWadaana ? 'Blow Molding' : 'Operations'}
                 </p>
               </div>
@@ -223,8 +223,8 @@ export default function Sidebar({ isOpen, onClose, isCollapsed = false }) {
           </button>
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto py-3 px-3 space-y-1 scrollbar-none">
+        {/* Navigation: on desktop the rows share the height, so every page stays visible on a laptop screen */}
+        <nav className="flex-1 min-h-0 overflow-y-auto py-3 px-3 md:p-2 flex flex-col gap-1 md:gap-0.5 [scrollbar-width:thin]">
           {navItems
             .filter(item => isPageAllowedForRole(user?.role, item.path, tenant))
             .map((item) => {
@@ -240,18 +240,16 @@ export default function Sidebar({ isOpen, onClose, isCollapsed = false }) {
                   onPointerDown={() => safePrefetch(item.path, tenant)}
                   title={isCollapsed ? item.label : undefined}
                   className={({ isActive }) =>
-                    `flex items-center gap-3 rounded-xl text-sm transition-all duration-150 ${
-                      isCollapsed 
-                        ? 'md:justify-center md:px-0 md:py-2.5 px-3.5 py-2.5' 
-                        : 'px-3.5 py-2.5'
+                    `flex items-center gap-3 md:gap-2 rounded-xl md:rounded-lg text-sm transition-colors duration-150 px-3.5 py-2.5 md:py-0 shrink-0 md:shrink md:grow md:basis-0 md:min-h-7 md:max-h-11 ${
+                      isCollapsed ? 'md:justify-center md:px-0' : 'md:px-2'
                     } ${
                       isActive 
                         ? 'bg-brand/10 text-brand font-semibold shadow-2xs' 
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium'
+                        : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900 font-medium'
                     }`
                   }
                 >
-                  <Icon className="w-5 h-5 shrink-0" />
+                  <Icon className="w-5 h-5 md:w-[1.125rem] md:h-[1.125rem] shrink-0" />
                   {(!isCollapsed || isOpen) && (
                     <span className="truncate tracking-tight">{item.label}</span>
                   )}
@@ -261,17 +259,17 @@ export default function Sidebar({ isOpen, onClose, isCollapsed = false }) {
         </nav>
 
         {/* Footer Company / Sign Out */}
-        <div className="p-3 border-t border-slate-100 bg-white space-y-2">
+        <div className="p-3 md:p-2 border-t border-slate-100 bg-white space-y-2 md:space-y-1">
           {(!isCollapsed || isOpen) ? (
-            <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/70 text-xs">
-              <span className="text-slate-600 font-medium flex items-center gap-1.5">
-                <MessageCircle size={13} className="text-emerald-600" />
+            <div className="flex items-center justify-between px-2.5 py-1.5 md:pl-2 md:pr-1 rounded-xl md:rounded-lg bg-slate-50 border border-slate-200/70 text-xs">
+              <span className="text-slate-700 font-medium flex items-center gap-1.5">
+                <MessageCircle className="w-3.5 h-3.5 md:w-[1.125rem] md:h-[1.125rem] shrink-0 text-emerald-600" />
                 WhatsApp
               </span>
               <button
                 type="button"
                 onClick={handleToggleWaMode}
-                className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition border ${
+                className={`px-2 md:px-1.5 py-0.5 rounded-md text-[11px] whitespace-nowrap font-bold transition border ${
                   waMode === 'app'
                     ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
                     : waMode === 'web'
@@ -297,11 +295,11 @@ export default function Sidebar({ isOpen, onClose, isCollapsed = false }) {
           <button 
             onClick={logout}
             title={isCollapsed ? 'Sign Out' : undefined}
-            className={`w-full flex items-center justify-center gap-2 py-2.5 text-sm font-medium rounded-xl text-slate-600 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 transition-colors ${
-              isCollapsed ? 'md:px-0 px-3.5' : 'px-3.5'
+            className={`w-full flex items-center justify-center gap-2 px-3.5 py-2.5 md:py-1.5 text-sm font-medium rounded-xl md:rounded-lg text-slate-700 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 transition-colors ${
+              isCollapsed ? 'md:px-0' : 'md:justify-start md:px-2'
             }`}
           >
-            <LogOut size={17} className="shrink-0" />
+            <LogOut className="w-[1.125rem] h-[1.125rem] shrink-0" />
             {(!isCollapsed || isOpen) && (
               <span className="truncate">Sign Out</span>
             )}
