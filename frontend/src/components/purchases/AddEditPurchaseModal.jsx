@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { X, Plus, Trash2, Upload, CheckCircle, Loader2, AlertCircle, FileText } from 'lucide-react';
 import { API_URL as API } from '../../utils/api';
+import { todayDateKey } from '../../utils/businessDate';
 import { toast } from 'sonner';
 
 const generateUniqueInvoiceCandidate = () => {
-  const today = new Date();
-  const dateStr = today.toISOString().slice(0, 10).replace(/-/g, '');
+  const dateStr = todayDateKey().replace(/-/g, '');
   const randomSuffix = Math.floor(1000 + Math.random() * 9000);
   return `PUR-${dateStr}-${randomSuffix}`;
 };
@@ -15,6 +15,7 @@ export default function AddEditPurchaseModal({
   onClose,
   onSuccess,
   initialData = null,
+  initialItemId = '',
   vendors = [],
   materials = [],
   user,
@@ -26,7 +27,7 @@ export default function AddEditPurchaseModal({
   const [invoiceNo, setInvoiceNo] = useState('');
   const [deliveryChallanNo, setDeliveryChallanNo] = useState('');
   const [deliveredTo, setDeliveredTo] = useState('FACTORY');
-  const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().split('T')[0]);
+  const [purchaseDate, setPurchaseDate] = useState(todayDateKey);
   const [status, setStatus] = useState('RECEIVED');
   const [paymentStatus, setPaymentStatus] = useState('CREDIT');
   const [remarks, setRemarks] = useState('');
@@ -51,7 +52,7 @@ export default function AddEditPurchaseModal({
       setPurchaseDate(
         initialData.purchaseDate
           ? new Date(initialData.purchaseDate).toISOString().split('T')[0]
-          : new Date().toISOString().split('T')[0]
+          : todayDateKey()
       );
       setStatus(initialData.status || 'RECEIVED');
       setPaymentStatus(initialData.paymentStatus === 'PAID' ? 'PAID' : 'CREDIT');
@@ -93,16 +94,16 @@ export default function AddEditPurchaseModal({
       setInvoiceNo(generateUniqueInvoiceCandidate());
       setDeliveryChallanNo('');
       setDeliveredTo('FACTORY');
-      setPurchaseDate(new Date().toISOString().split('T')[0]);
+      setPurchaseDate(todayDateKey());
       setStatus('RECEIVED');
       setPaymentStatus('CREDIT');
       setRemarks('');
-      setItems([{ itemId: '', quantity: '', unitPrice: '', totalPrice: '' }]);
+      setItems([{ itemId: initialItemId, quantity: '', unitPrice: '', totalPrice: '' }]);
       setUploadedReceiptUrl('');
       setUploadError('');
       setError('');
     }
-  }, [isOpen, initialData]);
+  }, [isOpen, initialData, initialItemId]);
 
   if (!isOpen) return null;
 

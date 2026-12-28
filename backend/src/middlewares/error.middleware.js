@@ -1,4 +1,14 @@
 import multer from 'multer';
+import { ApiError } from '../utils/ApiError.js';
+
+const UNAVAILABLE_MESSAGE = 'The system is temporarily unavailable. Please try again in a few minutes.';
+const UNEXPECTED_MESSAGE = 'An unexpected system error occurred. Please try again or contact support.';
+
+/** Database unreachable, overloaded or too slow. Prisma passes connection pool errors on without a code, so those go by text. */
+const isDatabaseUnavailable = (err) =>
+  err.name === 'PrismaClientInitializationError' ||
+  /^(P1\d{3}|P2024|P2028|P2037)$/.test(err.code) ||
+  /timeout exceeded when trying to connect|Connection terminated/.test(err.message);
 
 export const errorHandler = (err, req, res, _next) => {
   const status = err.statusCode || err.status || 500;
@@ -6,6 +16,10 @@ export const errorHandler = (err, req, res, _next) => {
   // Always log full technical stack trace to server console for developers
   if (status >= 500 || err.code?.startsWith?.('P') || err.name?.includes?.('Prisma')) {
     console.error(`[Server Error] ${req.method} ${req.originalUrl}:`, err);
+  }
+
+  if (isDatabaseUnavailable(err)) {
+    return res.status(503).json({ success: false, status: 503, message: UNAVAILABLE_MESSAGE });
   }
 
   // P2002: Unique constraint failed
@@ -32,7 +46,7 @@ export const errorHandler = (err, req, res, _next) => {
     return res.status(400).json({
       success: false,
       status: 400,
-      message: 'Database operation could not be completed. Please ensure all required prerequisite verifications are done.'
+      message: UNEXPECTED_MESSAGE
     });
   }
 
@@ -44,26 +58,15 @@ export const errorHandler = (err, req, res, _next) => {
     return res.status(400).json({ success: false, status: 400, message: msg, error: msg });
   }
 
-  let message = err.message || 'Internal Server Error';
-
-  // Defensive shield: never leak raw Prisma/database traces to browser
-  if (typeof message === 'string' && (
-    message.includes('prisma.') ||
-    message.includes('Foreign key') ||
-    message.includes('invocation:') ||
-    message.includes('constraint:') ||
-    message.includes('SELECT ') ||
-    message.includes('INSERT ') ||
-    message.includes('fkey') ||
-    message.includes('at ')
-  )) {
-    message = 'An unexpected system error occurred. Please try again or contact support.';
-  }
+  // Only messages meant for the user are shown: our own (ApiError) and those Express marks as safe, such as an
+  // oversized request. Anything else is unplanned, and its text is technical.
+  const isAppError = err instanceof ApiError;
+  const message = isAppError || err.expose ? err.message : UNEXPECTED_MESSAGE;
 
   res.status(status).json({
     success: false,
     status,
     message,
-    errors: err.errors || []
+    errors: isAppError ? err.errors : []
   });
 };

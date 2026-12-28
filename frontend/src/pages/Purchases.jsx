@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { API_URL as API } from '../utils/api';
 import { peekCachedData } from '../utils/apiCache';
 import { useAuth } from '../context/AuthContext';
@@ -45,6 +46,8 @@ export default function Purchases() {
   // Modal & Selected state
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingPurchase, setEditingPurchase] = useState(null);
+  const [materialToBuy, setMaterialToBuy] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
   const [selectedPurchase, setSelectedPurchase] = useState(null);
   const [purchaseToDelete, setPurchaseToDelete] = useState(null);
   const [purchaseForPayment, setPurchaseForPayment] = useState(null);
@@ -112,6 +115,16 @@ export default function Purchases() {
     fetchCatalogs();
   });
 
+  // Dashboard shortcut: ?buy=<material id> opens a new purchase with that material selected
+  const buyParam = searchParams.get('buy');
+  useEffect(() => {
+    if (!buyParam) return;
+    setMaterialToBuy(buyParam);
+    setEditingPurchase(null);
+    setIsModalOpen(true);
+    setSearchParams({}, { replace: true });
+  }, [buyParam, setSearchParams]);
+
   // Handlers
   const handleOpenAddModal = () => {
     setEditingPurchase(null);
@@ -126,6 +139,7 @@ export default function Purchases() {
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setEditingPurchase(null);
+    setMaterialToBuy('');
   };
 
   const handleApprovePurchase = async (pId) => {
@@ -236,6 +250,7 @@ export default function Purchases() {
         onClose={handleCloseModal}
         onSuccess={fetchPurchases}
         initialData={editingPurchase}
+        initialItemId={materialToBuy}
         vendors={vendors}
         materials={materials}
         user={user}

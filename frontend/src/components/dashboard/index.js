@@ -1,6 +1,4 @@
 export { default as DashboardKpiCard } from './DashboardKpiCard';
-export { default as PurchasingSummaryTab } from './PurchasingSummaryTab';
-export { default as LowStockAlertGrid } from './LowStockAlertGrid';
 export { default as OwnerDashboardView } from './OwnerDashboardView';
 export { default as AccountantDashboardView } from './AccountantDashboardView';
 export { default as AdminDashboardView } from './AdminDashboardView';
@@ -9,5 +7,4 @@ export { default as ProductionDashboardView } from './ProductionDashboardView';
 export { default as AlertsSection } from './AlertsSection';
 export { default as ModernKpiCard } from './ModernKpiCard';
 export { default as TransportDashboardView } from './TransportDashboardView';
-export { default as UnprocessedOrdersModal } from './UnprocessedOrdersModal';
 export { default as CustomerRiskHub } from './CustomerRiskHub';

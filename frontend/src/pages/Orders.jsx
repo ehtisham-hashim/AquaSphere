@@ -155,7 +155,7 @@ export default function Orders() {
 
   useLiveEvent(['ORDER_UPDATED', 'INVENTORY_CHANGED'], () => fetchData(true));
 
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const orderIdParam = searchParams.get('orderId') || searchParams.get('id');
 
   useEffect(() => { 
@@ -168,6 +168,26 @@ export default function Orders() {
       if (match) setSelectedOrderDetails(match);
     }
   }, [orderIdParam, orders]);
+
+  // Dashboard shortcuts: ?new=1 opens the order form, ?deliver=<id> opens delivery for one order
+  const isNewParam = searchParams.has('new');
+  const deliverParam = searchParams.get('deliver');
+  useEffect(() => {
+    if (isNewParam) {
+      setIsAddModalOpen(true);
+    } else if (deliverParam && ordersLoadedRef.current) {
+      const match = orders.find(o => o.id === deliverParam && ['PENDING', 'PARTIAL'].includes(o.deliveryStatus));
+      if (match) {
+        setSelectedOrder(match);
+        setIsDeliverModalOpen(true);
+      } else {
+        toast.error('This order is no longer open');
+      }
+    } else {
+      return;
+    }
+    setSearchParams({}, { replace: true });
+  }, [isNewParam, deliverParam, orders, setSearchParams]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {

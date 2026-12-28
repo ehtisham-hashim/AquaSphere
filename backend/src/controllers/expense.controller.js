@@ -38,12 +38,12 @@ export const getExpenses = asyncHandler(async (req, res) => {
     where.createdAt = {};
     if (effectiveStart) {
       const start = new Date(effectiveStart);
-      start.setUTCHours(0, 0, 0, 0);
+      start.setHours(0, 0, 0, 0);
       where.createdAt.gte = start;
     }
     if (effectiveEnd) {
       const end = new Date(effectiveEnd);
-      end.setUTCHours(23, 59, 59, 999);
+      end.setHours(23, 59, 59, 999);
       where.createdAt.lte = end;
     }
   }

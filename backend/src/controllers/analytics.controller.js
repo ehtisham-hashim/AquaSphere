@@ -1,7 +1,10 @@
 import { prisma } from '../config/db.js';
+import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { getTenantPrefix } from '../utils/tenant.js';
 import { sendSuccess } from '../utils/response.js';
+import { dateKeyToDbDate, toDateKey } from '../utils/businessTime.js';
+import { RECEIVED_PAYMENT_FILTER, createCostModel, spotSaleAmounts } from '../services/finance.service.js';
 
 const DASHBOARD_CACHE_TTL_MS = 30000;
 const cachedDashboardData = {
@@ -127,53 +130,12 @@ const computeDashboardAnalytics = async (prefix) => {
     })
   ]);
 
-  // Build weighted-average raw material unit cost & consumable FG recipe COGS (excluding returnable 19L bottles)
-  const rmCostTotals = new Map();
-  for (const pi of purchaseItems) {
-    const q = parseFloat(pi.quantity || 0);
-    const tot = parseFloat(pi.total || 0) || (q * parseFloat(pi.unitPrice || 0));
-    if (q > 0 && tot >= 0) {
-      const cur = rmCostTotals.get(pi.itemId) || { sumTotal: 0, sumQty: 0 };
-      cur.sumTotal += tot;
-      cur.sumQty += q;
-      rmCostTotals.set(pi.itemId, cur);
-    }
-  }
-  const rmUnitCostMap = new Map();
-  for (const [rmId, { sumTotal, sumQty }] of rmCostTotals.entries()) {
-    if (sumQty > 0) rmUnitCostMap.set(rmId, sumTotal / sumQty);
-  }
-
-  const fgConsumableUnitCogsMap = new Map();
-  for (const r of recipeItems) {
-    const rm = r.rawMaterial;
-    if (!rm) continue;
-    const rmNameLower = (rm.name || '').toLowerCase();
-    const isReturnable19LBottle = Boolean(rm.isReturnable) || (rmNameLower.includes('19') && rmNameLower.includes('bottle'));
-    if (isReturnable19LBottle) continue;
-
-    const unitCost = rmUnitCostMap.get(r.rawMaterialId) || 0;
-    const qtyPerUnit = parseFloat(r.quantityPerUnit || 0);
-    if (unitCost > 0 && qtyPerUnit > 0) {
-      fgConsumableUnitCogsMap.set(
-        r.finishedGoodId,
-        (fgConsumableUnitCogsMap.get(r.finishedGoodId) || 0) + (qtyPerUnit * unitCost)
-      );
-    }
-  }
+  const costs = createCostModel({ purchaseItems, recipeItems, rawMaterials });
 
   const calciumItem = rawMaterials.find(m => (m.name || '').toLowerCase().includes('calcium'));
   const magnesiumItem = rawMaterials.find(m => (m.name || '').toLowerCase().includes('magnesium'));
   const sodiumItem = rawMaterials.find(m => (m.name || '').toLowerCase().includes('sodium'));
   const antiscalantItem = rawMaterials.find(m => (m.name || '').toLowerCase().includes('antiscalant'));
-  const extraCapItem = rawMaterials.find(m => (m.name || '').toLowerCase().includes('cap'));
-
-  const mineralCostPerTreatedLitre = (
-    (2 * (calciumItem ? (rmUnitCostMap.get(calciumItem.id) || 0) : 0)) +
-    (1 * (magnesiumItem ? (rmUnitCostMap.get(magnesiumItem.id) || 0) : 0)) +
-    (0.5 * (sodiumItem ? (rmUnitCostMap.get(sodiumItem.id) || 0) : 0))
-  ) / 15141;
-  const extraCapUnitCost = extraCapItem ? (rmUnitCostMap.get(extraCapItem.id) || 0) : 0;
 
   const dayMap = Object.create(null);
   const monthMap = Object.create(null);
@@ -291,11 +253,7 @@ const computeDashboardAnalytics = async (prefix) => {
     const isPartial = o.deliveryStatus === 'PARTIAL';
     const isUnprocessed = isPending || isPartial;
 
-    let orderCogs = 0;
-    for (const it of o.items || []) {
-      const unitCogs = fgConsumableUnitCogsMap.get(it.itemId) || 0;
-      orderCogs += unitCogs * Number(it.quantity || 0);
-    }
+    const orderCogs = costs.orderCost(o).toNumber();
 
     const day = ensureDay(getDKey(d));
     const month = ensureMonth(getMKey(d));
@@ -430,15 +388,16 @@ const computeDashboardAnalytics = async (prefix) => {
 
   for (const st of spotSales) {
     const d = new Date(st.createdAt);
-    const cashAmt = parseFloat(st.amountPaid || st.cashCollected || 0);
-    const creditAmt = parseFloat(st.creditAmount || st.debtAmount || 0);
-    const saleAmt = parseFloat(st.totalAmount || (cashAmt + creditAmt) || 0);
+    const amounts = spotSaleAmounts(st);
+    const cashAmt = amounts.received.toNumber();
+    const creditAmt = amounts.debt.toNumber();
+    const saleAmt = amounts.total.toNumber();
     const method = (st.paymentMethod || 'CASH').toUpperCase();
 
     // Litres Sold counts ONLY CUSTOM_WATER (1L) and WATER_REFILL (19L display); Finished Goods = 0L
     let customLit = 0;
     let refillDisplayLit = 0;
-    let spotCogs = 0;
+    const spotCogs = costs.spotSaleCost(st).toNumber();
     const spotSkuMap = {};
 
     for (const it of st.items || []) {
@@ -446,31 +405,12 @@ const computeDashboardAnalytics = async (prefix) => {
       const sType = it.saleType || 'FINISHED_GOOD';
       if (sType === 'CUSTOM_WATER') {
         customLit += qty;
-        spotCogs += qty * mineralCostPerTreatedLitre;
       } else if (sType === 'WATER_REFILL') {
         refillDisplayLit += qty * 19.0;
-        // WATER_REFILL uses minerals only (24L treated water spec), NO 19L cap or 19L bottle cost
-        spotCogs += qty * 24.0 * mineralCostPerTreatedLitre;
-      } else if (sType === 'EXTRA_CAP') {
-        spotCogs += qty * extraCapUnitCost;
-      } else if (sType === 'EXTRA_CHARGE') {
-        spotCogs += 0;
-      } else if (sType === 'RAW_MATERIAL') {
-        spotCogs += qty * (rmUnitCostMap.get(it.itemId) || 0);
-      } else if (sType === 'BOTTLE' || (sType === 'UNIT' && Number(it.item?.packSize || 1) > 1)) {
-        const pSize = Math.max(1, Number(it.item?.packSize || 1));
-        const unitCogs = fgConsumableUnitCogsMap.get(it.itemId) || 0;
-        spotCogs += qty * (unitCogs / pSize);
-        if (it.item?.name && qty > 0) {
-          spotSkuMap[it.item.name] = (spotSkuMap[it.item.name] || 0) + (qty / pSize);
-        }
-      } else {
-        // PACK / UNIT / FINISHED_GOOD
-        const unitCogs = fgConsumableUnitCogsMap.get(it.itemId) || 0;
-        spotCogs += qty * unitCogs;
-        if (it.item?.name && qty > 0) {
-          spotSkuMap[it.item.name] = (spotSkuMap[it.item.name] || 0) + qty;
-        }
+      } else if (!['EXTRA_CAP', 'EXTRA_CHARGE', 'RAW_MATERIAL'].includes(sType) && it.item?.name && qty > 0) {
+        const isLooseUnit = sType === 'BOTTLE' || sType === 'UNIT';
+        const packSize = isLooseUnit ? Math.max(1, Number(it.item.packSize || 1)) : 1;
+        spotSkuMap[it.item.name] = (spotSkuMap[it.item.name] || 0) + (qty / packSize);
       }
     }
 
@@ -1000,7 +940,7 @@ export const streamDashboardAnalytics = asyncHandler(async (req, res) => {
 export const getDailySummary = asyncHandler(async (req, res) => {
   const prefix = getTenantPrefix(req);
   const { date } = req.query;
-  if (!date) throw new Error('Date is required');
+  if (!date) throw new ApiError(400, 'Date is required');
 
   const targetDate = new Date(date);
   targetDate.setUTCHours(0, 0, 0, 0);
@@ -1010,7 +950,7 @@ export const getDailySummary = asyncHandler(async (req, res) => {
   const [deliveryPayments, expensesAgg, creditSalesAgg, vendorCashPayments, spotSalesTotalAgg, paymentsByMethodList, todaysOrders, spotSalesList] = await Promise.all([
     prisma[`${prefix}Payment`].aggregate({
       _sum: { amount: true },
-      where: { createdAt: { gte: targetDate, lt: nextDate } }
+      where: { createdAt: { gte: targetDate, lt: nextDate }, ...RECEIVED_PAYMENT_FILTER }
     }),
     prisma[`${prefix}Expense`].aggregate({
       _sum: { amount: true },
@@ -1030,13 +970,13 @@ export const getDailySummary = asyncHandler(async (req, res) => {
     }),
     prisma[`${prefix}Payment`].groupBy({
       by: ['type'],
-      where: { createdAt: { gte: targetDate, lt: nextDate } },
+      where: { createdAt: { gte: targetDate, lt: nextDate }, ...RECEIVED_PAYMENT_FILTER },
       _sum: { amount: true }
     }),
     prisma[`${prefix}Order`].findMany({
       where: { createdAt: { gte: targetDate, lt: nextDate }, deliveryStatus: { not: 'CANCELLED' } },
       select: {
-        payments: { select: { amount: true } },
+        payments: { where: RECEIVED_PAYMENT_FILTER, select: { amount: true } },
         items: { select: { quantity: true, price: true, item: { select: { name: true } } } }
       }
     }),
@@ -1062,7 +1002,7 @@ export const getDailySummary = asyncHandler(async (req, res) => {
   ]);
 
   const totalDeliveryAmount = parseFloat(deliveryPayments._sum.amount || 0);
-  const totalSpotSales = spotSalesList.reduce((sum, s) => sum + parseFloat(s.amountPaid || s.cashCollected || 0), 0);
+  const totalSpotSales = spotSalesList.reduce((sum, s) => sum + spotSaleAmounts(s).received.toNumber(), 0);
   const totalCreditSales = parseFloat(creditSalesAgg._sum.creditAmount || 0);
   const totalExpenses = parseFloat(expensesAgg._sum.amount || 0);
   const totalVendorCash = parseFloat(vendorCashPayments._sum.amount || 0);
@@ -1092,7 +1032,7 @@ export const getDailySummary = asyncHandler(async (req, res) => {
 
   spotSalesList.forEach(s => {
     const m = (s.paymentMethod || 'CASH').toUpperCase();
-    const amt = parseFloat(s.amountPaid || s.cashCollected || 0);
+    const amt = spotSaleAmounts(s).received.toNumber();
     if (cashByMethod[m] !== undefined) {
       cashByMethod[m] += amt;
     } else {
@@ -1104,9 +1044,9 @@ export const getDailySummary = asyncHandler(async (req, res) => {
   const cashBySize = { '19L': 0, '1.5L': 0, '0.5L': 0 };
 
   spotSalesList.forEach(s => {
-    const sCash = parseFloat(s.amountPaid || s.cashCollected || 0);
-    const sCredit = parseFloat(s.creditAmount || s.debtAmount || 0);
-    const sTotal = parseFloat(s.totalAmount || (sCash + sCredit) || 0);
+    const amounts = spotSaleAmounts(s);
+    const sCash = amounts.received.toNumber();
+    const sTotal = amounts.total.toNumber();
 
     const items = (s.items || []).map(it => {
       const n = (it.item?.name || '').toLowerCase();
@@ -1228,7 +1168,7 @@ export const getProductionDashboard = asyncHandler(async (req, res) => {
     prodBatchModel.findMany({ take: 6, orderBy: { createdAt: 'desc' } }),
     itemModel.findMany({ where: { type: 'FINISHED_GOOD', archivedAt: null }, orderBy: { name: 'asc' } }),
     itemModel.findMany({ where: { type: 'RAW_MATERIAL', archivedAt: null }, orderBy: { name: 'asc' } }),
-    dailyCloseModel.findFirst({ where: { date: startOfDay } }),
+    dailyCloseModel.findUnique({ where: { date: dateKeyToDbDate(toDateKey(now)) } }),
     prodBatchModel.count({ where: { batchDate: { gte: kpiStart, lte: kpiEnd }, status: 'PENDING' } }),
     prodBatchModel.findMany({ where: { batchDate: { gte: startDate, lte: historyEnd } }, orderBy: { batchDate: 'asc' } })
   ]);

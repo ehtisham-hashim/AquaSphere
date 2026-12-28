@@ -3,6 +3,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { getTenantPrefix } from '../utils/tenant.js';
+import { toDateKey } from '../utils/businessTime.js';
 import { getMarketersRegistry, formatCustomerMarketer } from './customer.controller.js';
 import { computeBottleStats } from '../services/bottleInventory.service.js';
 
@@ -47,8 +48,8 @@ export const getReportData = asyncHandler(async (req, res) => {
     }
   }
 
-  if (startDate) start.setUTCHours(0, 0, 0, 0);
-  if (endDate && !month) end.setUTCHours(23, 59, 59, 999);
+  if (startDate && !month) start.setHours(0, 0, 0, 0);
+  if (endDate && !month) end.setHours(23, 59, 59, 999);
 
   let kpis;
   let chartData;
@@ -119,7 +120,7 @@ export const getReportData = asyncHandler(async (req, res) => {
       // Daily Time-series for Recharts
       const timeSeriesMap = new Map();
       const getOrInitDay = (d) => {
-        const key = d.toISOString().slice(5, 10); // MM-DD
+        const key = toDateKey(d).slice(5); // MM-DD
         if (!timeSeriesMap.has(key)) {
           timeSeriesMap.set(key, { label: key, Billed: 0, Collected: 0, Credit: 0 });
         }
