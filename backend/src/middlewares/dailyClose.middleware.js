@@ -41,15 +41,17 @@ export const checkDailyCloseLock = asyncHandler(async (req, res, next) => {
 
   const prefix = getTenantPrefix(req);
   const body = req.body || {};
-  const url = req.baseUrl || req.originalUrl || '';
-  const isPaymentRoute = url.includes('/payment') || url.includes('/payments');
+  // Express matches addresses in any letter case, so compare in lower case
+  const url = (req.baseUrl || req.originalUrl || '').toLowerCase();
+  // baseUrl is only the mount path ("/api/v1/purchases"); "/:id/payment" is in the matched route
+  const isPostingRoute = /\/(payments?|deliver)$/.test(req.route?.path || '');
   const datesToCheck = [];
 
-  // For payment routes, payments are discrete cash transactions posted on paymentDate or today.
-  // Validate the payment posting date rather than locking historical parent orders/purchases.
-  if (isPaymentRoute) {
-    const paymentDate = body.paymentDate || body.date || new Date();
-    datesToCheck.push(paymentDate);
+  // Payments and deliveries are locked by the day they are posted on, not by the date of the order or purchase.
+  // Supplier payments are stored on paymentDate; deliveries, order and customer payments always as of now.
+  if (isPostingRoute) {
+    const isSupplierPayment = url.includes('/purchases') || url.includes('/vendors');
+    datesToCheck.push((isSupplierPayment && body.paymentDate) || new Date());
   } else if (req.params.id) {
     // For structural mutations (edits, cancellations, deletions, approvals) targeting an existing record:
     let modelName = null;
@@ -100,7 +102,7 @@ export const checkDailyCloseLock = asyncHandler(async (req, res, next) => {
   }
 
   // Also validate incoming body date for creations or when moving a record to a new date
-  if (!isPaymentRoute) {
+  if (!isPostingRoute) {
     const bodyDate = body.date || body.batchDate || body.purchaseDate || body.expenseDate || body.expectedDelivery;
     if (bodyDate) {
       datesToCheck.push(bodyDate);
