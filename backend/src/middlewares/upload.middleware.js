@@ -1,4 +1,5 @@
 import multer from 'multer';
+import { ApiError } from '../utils/ApiError.js';
 
 // Images stay in memory as a Buffer and are streamed directly to Cloudinary.
 // Nothing is written to disk.
@@ -12,7 +13,7 @@ const fileFilter = (_req, file, cb) => {
     cb(null, true);
   } else {
     cb(
-      new Error('Invalid file type. Only JPEG, JPG, PNG, and WEBP images are accepted.'),
+      new ApiError(400, 'Invalid file type. Only JPEG, JPG, PNG, and WEBP images are accepted.'),
       false
     );
   }
@@ -42,7 +43,7 @@ export const csvUpload = multer({
     if (CSV_MIME_TYPES.includes(file.mimetype) || isCsvExt) {
       cb(null, true);
     } else {
-      cb(new Error('Invalid file type. Only .csv files are accepted.'), false);
+      cb(new ApiError(400, 'Invalid file type. Only .csv files are accepted.'), false);
     }
   },
   limits: {

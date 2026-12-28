@@ -1,5 +1,6 @@
 import streamifier from 'streamifier';
 import cloudinary from '../config/cloudinary.js';
+import { ApiError } from './ApiError.js';
 
 /**
  * Supported upload folder names.
@@ -27,14 +28,14 @@ export const UPLOAD_FOLDERS = {
 export function uploadImage(file, folderName = UPLOAD_FOLDERS.RECEIPTS) {
   // Guard: file and buffer must exist
   if (!file || !file.buffer) {
-    return Promise.reject(new Error('No file buffer provided to uploadImage.'));
+    return Promise.reject(new ApiError(400, 'No image was received. Please choose the file again.'));
   }
 
   // Guard: only images are accepted
   const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
   if (!ALLOWED_MIME_TYPES.includes(file.mimetype)) {
     return Promise.reject(
-      new Error(`Unsupported file type "${file.mimetype}". Allowed: JPEG, JPG, PNG, WEBP.`)
+      new ApiError(400, `Unsupported file type "${file.mimetype}". Allowed: JPEG, JPG, PNG, WEBP.`)
     );
   }
 
@@ -54,7 +55,8 @@ export function uploadImage(file, folderName = UPLOAD_FOLDERS.RECEIPTS) {
       },
       (error, result) => {
         if (error) {
-          return reject(new Error(`Cloudinary upload failed: ${error.message}`));
+          console.error('Cloudinary upload failed:', error.message);
+          return reject(new ApiError(502, 'The image could not be uploaded. Please try again.'));
         }
         // Return only what callers need — store these two values in your DB, not the binary.
         resolve({
