@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { X, Receipt, Upload, CheckCircle, Loader2, AlertCircle, Car } from 'lucide-react';
 import { API_URL } from '../../utils/api';
+import { todayDateKey } from '../../utils/businessDate';
 import { EXPENSE_CATEGORIES, TRANSPORT_EXPENSE_CATEGORIES } from '../../constants/expenses';
 import { useTenant } from '../../context/TenantContext';
 import { useAuth } from '../../context/AuthContext';
@@ -32,7 +33,7 @@ export default function LogExpenseModal({
     amount: '', 
     remarks: '', 
     vehicleId: defaultVehicleId || '',
-    expenseDate: new Date().toISOString().split('T')[0] 
+    expenseDate: todayDateKey() 
   });
   
   const [receiptFile, setReceiptFile] = useState(null);
@@ -44,6 +45,9 @@ export default function LogExpenseModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    // The page may have been open since yesterday
+    setForm(prev => ({ ...prev, expenseDate: todayDateKey() }));
+
     // Fetch active vehicles for transport logging
     fetch(`${API}/vehicles`, {
       headers: { 'x-tenant': tenant },
@@ -76,7 +80,7 @@ export default function LogExpenseModal({
       amount: '', 
       remarks: '', 
       vehicleId: defaultVehicleId || '',
-      expenseDate: new Date().toISOString().split('T')[0] 
+      expenseDate: todayDateKey() 
     });
     setReceiptFile(null); 
     setReceiptPreview(''); 

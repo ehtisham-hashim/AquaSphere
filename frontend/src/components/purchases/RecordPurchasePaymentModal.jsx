@@ -2,15 +2,15 @@ import { useState } from 'react';
 import { X, CreditCard, Loader2, Building2, Upload, CheckCircle2, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { API_URL as API } from '../../utils/api';
+import { todayDateKey } from '../../utils/businessDate';
 import { useTenant } from '../../context/TenantContext';
 
 export default function RecordPurchasePaymentModal({ purchase, onClose, onSuccess }) {
   const { tenant } = useTenant();
 
-  const [todayDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [cashAmount, setCashAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('CASH');
-  const [paymentDate, setPaymentDate] = useState(todayDate);
+  const [paymentDate, setPaymentDate] = useState(todayDateKey);
   const [referenceNo, setReferenceNo] = useState('');
   const [remarks, setRemarks] = useState('');
   const [proofUrl, setProofUrl] = useState('');

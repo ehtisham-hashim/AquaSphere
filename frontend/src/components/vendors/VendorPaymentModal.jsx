@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { X, DollarSign, Upload, Loader2, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { API_URL } from '../../utils/api';
+import { todayDateKey } from '../../utils/businessDate';
 import { useTenant } from '../../context/TenantContext';
 import { clearCache } from '../../utils/apiCache';
 
@@ -15,7 +16,6 @@ export default function VendorPaymentModal({
   const { tenant } = useTenant();
   const activeVendor = vendor || selectedVendor;
 
-  const [todayDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [vendorDetails, setVendorDetails] = useState(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -23,10 +23,16 @@ export default function VendorPaymentModal({
 
   const [amount, setAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('CASH');
-  const [paymentDate, setPaymentDate] = useState(todayDate);
+  const [paymentDate, setPaymentDate] = useState(todayDateKey);
   const [referenceNo, setReferenceNo] = useState('');
   const [remarks, setRemarks] = useState('');
   const [proofUrl, setProofUrl] = useState('');
+
+  // Each payment starts on today's date. Kept apart from the effect below, which also runs when the
+  // vendor's balance changes and would overwrite a date the user has typed.
+  useEffect(() => {
+    if (isOpen) setPaymentDate(todayDateKey());
+  }, [isOpen, activeVendor?.id]);
 
   // Fetch full vendor details with open purchases whenever modal opens for a vendor
   useEffect(() => {

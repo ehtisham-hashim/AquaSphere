@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { X, Package, Calendar, RefreshCw, CheckCircle2, Factory, Hash, Flame, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { parsePreformInfo } from '../../utils/preformHelper';
+import { todayDateKey } from '../../utils/businessDate';
 
 export default function CreateBatchModal({
   isOpen,
@@ -12,7 +13,7 @@ export default function CreateBatchModal({
   batchesCount = 0,
   submitting = false
 }) {
-  const [batchDate, setBatchDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [batchDate, setBatchDate] = useState(todayDateKey);
   const [notes, setNotes] = useState('');
   const [quantities, setQuantities] = useState({});
 
@@ -163,9 +164,7 @@ export default function CreateBatchModal({
   // Reset form whenever modal opens
   useEffect(() => {
     if (isOpen) {
-      const now = new Date();
-      const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-      setBatchDate(localDate);
+      setBatchDate(todayDateKey());
       setNotes('');
       setQuantities({});
     }
