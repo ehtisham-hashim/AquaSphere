@@ -636,7 +636,7 @@ export const updateSpotSale = asyncHandler(async (req, res) => {
   if (!existing) throw new ApiError(404, 'Counter sale record not found');
 
   const saleDate = new Date(existing.createdAt);
-  saleDate.setHours(0, 0, 0, 0);
+  saleDate.setUTCHours(0, 0, 0, 0);
   const dailyClose = await prisma[`${prefix}DailyClose`].findFirst({
     where: { date: saleDate, adminConfirmed: true }
   });

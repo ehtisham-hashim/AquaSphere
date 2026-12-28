@@ -29,13 +29,11 @@ export default function Dashboard() {
     lowStockMaterialsList: []
   });
 
-  const [summary, setSummary] = useState(null);
-  const [summaryLoading, setSummaryLoading] = useState(true);
   const [dashboardLoading, setDashboardLoading] = useState(true);
 
   const fetchDashboard = useCallback(async () => {
     const role = user?.role;
-    if (!['OWNER', 'ACCOUNTANT', 'MARKETING_MANAGER'].includes(role)) {
+    if (!['ACCOUNTANT', 'MARKETING_MANAGER'].includes(role)) {
       setDashboardLoading(false);
       return;
     }
@@ -55,30 +53,9 @@ export default function Dashboard() {
     }
   }, [tenant, user?.role]);
 
-  const fetchSummary = useCallback(async () => {
-    const role = user?.role;
-    if (role !== 'OWNER') {
-      setSummaryLoading(false);
-      return;
-    }
-    try {
-      const res = await fetch(`${API_URL}/analytics/purchasing-summary?tenant=${tenant}`, {
-        headers: { 'x-tenant': tenant },
-        credentials: 'include'
-      });
-      const json = await res.json();
-      if (json.success) setSummary(json.data);
-    } catch (err) {
-      console.error('Error fetching purchasing summary:', err);
-    } finally {
-      setSummaryLoading(false);
-    }
-  }, [tenant, user?.role]);
-
-  // 1. Initial REST Dashboard Fetch on mount or tenant switch
+  // Initial REST Dashboard Fetch on mount or tenant switch
   useEffect(() => {
     setDashboardLoading(true);
-    setSummaryLoading(true);
     setData({
       sales: 0,
       cash: 0,
@@ -92,14 +69,8 @@ export default function Dashboard() {
       lowStockMaterialsCount: 0,
       lowStockMaterialsList: []
     });
-    setSummary(null);
     fetchDashboard();
   }, [tenant, fetchDashboard]);
-
-  // Purchasing & Vendor Summary Data (only for roles that use it)
-  useEffect(() => {
-    fetchSummary();
-  }, [fetchSummary]);
 
   useLiveEvent([
     'ORDER_UPDATED',
@@ -109,10 +80,7 @@ export default function Dashboard() {
     'DAILY_CLOSE_CHANGED',
     'PURCHASE_CREATED',
     'INVENTORY_CHANGED'
-  ], () => {
-    fetchDashboard();
-    fetchSummary();
-  });
+  ], fetchDashboard);
 
   const role = user?.role;
 
@@ -121,15 +89,15 @@ export default function Dashboard() {
     case 'PRODUCTION_MANAGER':
       return <ProductionDashboardView />;
     case 'ACCOUNTANT':
-      return <AccountantDashboardView data={data} summary={summary} summaryLoading={summaryLoading} loading={dashboardLoading} />;
+      return <AccountantDashboardView data={data} loading={dashboardLoading} />;
     case 'ADMIN':
-      return <AdminDashboardView data={data} summary={summary} summaryLoading={summaryLoading} loading={dashboardLoading} />;
+      return <AdminDashboardView data={data} loading={dashboardLoading} />;
     case 'MARKETING_MANAGER':
       return <MarketingDashboardView data={data} loading={dashboardLoading} />;
     case 'TRANSPORT_MANAGER':
       return <TransportDashboardView />;
     case 'OWNER':
     default:
-      return <OwnerDashboardView data={data} summary={summary} summaryLoading={summaryLoading} loading={dashboardLoading} />;
+      return <OwnerDashboardView />;
   }
 }

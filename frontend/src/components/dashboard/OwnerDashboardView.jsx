@@ -1,485 +1,262 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Wallet, Receipt, ShoppingCart, CreditCard, Sparkles, BarChart3, Fuel, Car, Users } from 'lucide-react';
-import { 
-  ComposedChart, 
-  Bar, 
-  Line, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  Legend, 
-  ResponsiveContainer 
-} from 'recharts';
-import ModernKpiCard from './ModernKpiCard';
-import PurchasingSummaryTab from './PurchasingSummaryTab';
-import LowStockAlertGrid from './LowStockAlertGrid';
-import UnprocessedOrdersModal from './UnprocessedOrdersModal';
-import CustomerRiskHub from './CustomerRiskHub';
-import ProductionScrapLossWidget from './production/ProductionScrapLossWidget';
-import CashBreakdownSection from './CashBreakdownSection';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Plus } from 'lucide-react';
 import { useTenant } from '../../context/TenantContext';
-import { useLiveEvent } from '../../context/SSEContext';
-import { API_URL } from '../../utils/api';
-import { TimeframeDropdown } from '../ui';
-import ChartTooltip from './charts/ChartTooltip';
-import { formatCompactCurrency, formatCurrency } from '../../utils/chartFormatters';
+import { useOwnerDashboard } from '../../hooks/useOwnerDashboard';
+import { formatCurrency } from '../../utils/chartFormatters';
+import { openWhatsAppWeb, WhatsAppTemplates } from '../../utils/whatsapp';
+import {
+  EmptyNote, KeyFigureCard, LimitBar, LoadError, Panel, Placeholder, RankingList, ReceivedBars, SegmentedTotal, TrendArea, WorkList
+} from './infographics';
 
-export default function OwnerDashboardView({ data, summary, summaryLoading }) {
-  const navigate = useNavigate();
-  const { tenant, isWadaana } = useTenant();
-  const companyTitle = isWadaana ? 'Wadaana Industries' : 'AquaSphere';
+const PERIODS = [
+  { key: 'today', label: 'Today' },
+  { key: 'week', label: 'Week' },
+  { key: 'month', label: 'Month' },
+  { key: 'all', label: 'All time' }
+];
+const KEY_FIGURES = [
+  { key: 'sales', label: 'Sales, without GST' },
+  { key: 'received', label: 'Money received' },
+  { key: 'expenses', label: 'Expenses', lowerIsBetter: true },
+  { key: 'profit', label: 'Estimated profit' }
+];
+const BUCKET_WORDS = { hour: 'per hour', day: 'per day', month: 'per month' };
+const TREND_HEIGHT = 280;
+const BARS_HEIGHT = 224;
 
-  const [timeframe, setTimeframe] = useState('1_MONTH');
-  const [showUnprocessedModal, setShowUnprocessedModal] = useState(false);
+const plural = (count, word) => `${count.toLocaleString('en-US')} ${word}${count === 1 ? '' : 's'}`;
+const formatDate = (key) => new Date(`${key}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-  const activeData = useMemo(() => {
-    if (!data) return {};
-    let tfKey;
-    if (timeframe === 'TODAY' || timeframe === 'DAILY') {
-      tfKey = 'daily';
-    } else if (timeframe === 'YESTERDAY') {
-      tfKey = 'yesterday';
-    } else if (timeframe === 'LAST_3_DAYS') {
-      tfKey = 'last3Days';
-    } else if (timeframe === '1_WEEK' || timeframe === 'WEEKLY') {
-      tfKey = 'week';
-    } else if (timeframe === '1_YEAR' || timeframe === 'YEARLY') {
-      tfKey = 'yearly';
-    } else if (timeframe === '1_MONTH' || timeframe === 'MONTHLY') {
-      tfKey = 'monthly';
-    } else {
-      tfKey = timeframe.toLowerCase();
-    }
-
-    if (data[tfKey]) {
-      const tf = data[tfKey];
-      return {
-        sales: Number(tf.sales ?? 0),
-        netSalesExGst: Number(tf.netSalesExGst ?? tf.sales ?? 0),
-        deliveredSales: Number(tf.deliveredSales ?? 0),
-        unprocessedSales: Number(tf.unprocessedSales ?? 0),
-        unprocessedOrdersCount: Number(tf.unprocessedOrdersCount ?? 0),
-        cash: Number(tf.cash ?? 0),
-        expenses: Number(tf.expenses ?? 0),
-        transportExpenses: Number(tf.transportExpenses ?? 0),
-        generalExpenses: Number(tf.generalExpenses ?? 0),
-        purchases: Number(tf.purchases ?? 0),
-        purchasesCount: Number(tf.purchasesCount ?? 0),
-        vendorPayments: Number(tf.vendorPayments ?? 0),
-        estimatedCogs: Number(tf.estimatedCogs ?? 0),
-        grossProfit: Number(tf.grossProfit ?? 0),
-        grossMarginPct: Number(tf.grossMarginPct ?? 0),
-        operatingProfit: Number(tf.operatingProfit ?? 0),
-        netCashFlow: Number(tf.netCashFlow ?? ((Number(tf.cash ?? 0)) - (Number(tf.expenses ?? 0) + Number(tf.vendorPayments ?? 0)))),
-        expectedDrawerCash: Number(tf.expectedDrawerCash ?? 0),
-        ordersCount: Number(tf.ordersCount ?? tf.bottlesSold ?? 0),
-        bottlesSold: Number(tf.bottlesSold ?? 0),
-        credit: Number(tf.credit ?? 0),
-        creditBilled: Number(tf.creditBilled ?? 0),
-        waterLitres: Number(tf.waterLitres ?? 0),
-        customWaterLitres: Number(tf.customWaterLitres ?? 0),
-        refillWaterLitres: Number(tf.refillWaterLitres ?? 0),
-        cashByMethod: tf.cashByMethod || { CASH: 0, BANK_TRANSFER: 0, EASYPAISA: 0, JAZZCASH: 0, CHEQUE: 0 },
-        salesBySize: tf.salesBySize || { '19L': 0, '1.5L': 0, '0.5L': 0 },
-        cashBySize: tf.cashBySize || { '19L': 0, '1.5L': 0, '0.5L': 0 }
-      };
-    }
-
-    const tf = tfKey === 'monthly' ? (data.monthly || data) : (data.daily || data);
-    const cashVal = Number(tf.cash ?? data.cash ?? 0);
-    const expVal = Number(tf.expenses ?? data.expenses ?? 0);
-    const vpVal = Number(tf.vendorPayments ?? data.vendorPayments ?? 0);
-    return {
-      sales: Number(tf.sales ?? data.sales ?? 0),
-      netSalesExGst: Number(tf.netSalesExGst ?? tf.sales ?? data.sales ?? 0),
-      deliveredSales: Number(tf.deliveredSales ?? data.deliveredSales ?? 0),
-      unprocessedSales: Number(tf.unprocessedSales ?? data.unprocessedSales ?? 0),
-      unprocessedOrdersCount: Number(tf.unprocessedOrdersCount ?? data.unprocessedOrdersCount ?? 0),
-      cash: cashVal,
-      expenses: expVal,
-      transportExpenses: Number(tf.transportExpenses ?? 0),
-      generalExpenses: Number(tf.generalExpenses ?? 0),
-      purchases: Number(tf.purchases ?? data.purchases ?? 0),
-      purchasesCount: Number(tf.purchasesCount ?? data.purchasesCount ?? 0),
-      vendorPayments: vpVal,
-      estimatedCogs: Number(tf.estimatedCogs ?? 0),
-      grossProfit: Number(tf.grossProfit ?? 0),
-      grossMarginPct: Number(tf.grossMarginPct ?? 0),
-      operatingProfit: Number(tf.operatingProfit ?? 0),
-      netCashFlow: Number(tf.netCashFlow ?? (cashVal - expVal - vpVal)),
-      expectedDrawerCash: Number(tf.expectedDrawerCash ?? 0),
-      ordersCount: Number(tf.ordersCount ?? tf.bottlesSold ?? data.bottlesSold ?? 0),
-      bottlesSold: Number(tf.bottlesSold ?? data.bottlesSold ?? 0),
-      credit: Number(tf.credit ?? data.credit ?? 0),
-      creditBilled: Number(tf.creditBilled ?? data.creditBilled ?? 0),
-      waterLitres: Number(tf.waterLitres ?? data.waterLitres ?? 0),
-      customWaterLitres: Number(tf.customWaterLitres ?? data.customWaterLitres ?? 0),
-      refillWaterLitres: Number(tf.refillWaterLitres ?? data.refillWaterLitres ?? 0),
-      cashByMethod: tf?.cashByMethod || data?.cashByMethod || { CASH: 0, BANK_TRANSFER: 0, EASYPAISA: 0, JAZZCASH: 0, CHEQUE: 0 },
-      salesBySize: tf?.salesBySize || data?.salesBySize || { '19L': 0, '1.5L': 0, '0.5L': 0 },
-      cashBySize: tf?.cashBySize || data?.cashBySize || { '19L': 0, '1.5L': 0, '0.5L': 0 }
-    };
-  }, [data, timeframe]);
-
-  const totalReceivables = Number(data?.totalOutstandingReceivables ?? data?.totalReceivables ?? 0);
-  const operatingProfit = Number(activeData.operatingProfit ?? 0);
-
-  const [vehicleCount, setVehicleCount] = useState(0);
-  const [fleetLoaded, setFleetLoaded] = useState(false);
-
-  const fetchFleet = useCallback(async () => {
-    try {
-      const vehRes = await fetch(`${API_URL}/vehicles`, {
-        headers: { 'x-tenant': tenant },
-        credentials: 'include'
-      });
-      const vehJson = await vehRes.json();
-      if (vehJson.success) {
-        const vehs = vehJson.data || [];
-        setVehicleCount(vehs.filter(v => v.isActive !== false).length);
-        setFleetLoaded(true);
+const buildGroups = ({ openOrders, overdueBills, lowStock }, isWadaana) => [
+  {
+    key: 'orders',
+    label: 'Open orders',
+    total: openOrders.total,
+    emptyText: 'No orders are waiting for delivery.',
+    rows: openOrders.rows.map((o) => ({
+      id: o.id,
+      to: `/orders?orderId=${o.id}`,
+      title: o.customerName,
+      alert: o.daysLate > 0 && `${plural(o.daysLate, 'day')} late`,
+      detail: [o.dueDate ? `Due ${formatDate(o.dueDate)}` : 'No delivery date', o.items].join(' · '),
+      action: { label: 'Deliver', to: `/orders?deliver=${o.id}` }
+    }))
+  },
+  {
+    key: 'bills',
+    label: 'Overdue bills',
+    total: overdueBills.total,
+    emptyText: 'No customer has a bill older than 7 days.',
+    rows: overdueBills.rows.map((c) => ({
+      id: c.id,
+      to: `/customers?id=${c.id}`,
+      title: `${c.name} owes ${formatCurrency(c.amount)}`,
+      detail: `${plural(c.billCount, 'overdue bill')} · oldest is ${plural(c.oldestDays, 'day')} old`,
+      action: {
+        label: 'Remind',
+        onClick: () => openWhatsAppWeb(c.phone, WhatsAppTemplates.overdueBillReminder({ name: c.name, unpaidAmount: c.amount }, isWadaana))
       }
-    } catch (err) {
-      console.error('Error fetching dashboard fleet count', err);
-    }
-  }, [tenant]);
+    }))
+  },
+  {
+    key: 'stock',
+    label: 'Low stock',
+    total: lowStock.total,
+    emptyText: 'No material is below its reorder level.',
+    rows: lowStock.rows.map((m) => ({
+      id: m.id,
+      to: '/raw-materials',
+      title: m.name,
+      alert: m.quantity <= 0 && 'out of stock',
+      detail: `${m.quantity.toLocaleString('en-US')} ${m.unit} left · reorder below ${m.reorderLevel.toLocaleString('en-US')} ${m.unit}`,
+      action: { label: 'Buy', to: `/purchases?buy=${m.id}` }
+    }))
+  }
+];
 
-  useEffect(() => {
-    fetchFleet();
-  }, [fetchFleet]);
+function PeriodFilter({ value, onChange }) {
+  return (
+    <div role="group" aria-label="Period" className="flex rounded-[8px] border border-slate-200 bg-white p-[2px]">
+      {PERIODS.map((p) => (
+        <button
+          key={p.key}
+          type="button"
+          aria-pressed={value === p.key}
+          onClick={() => onChange(p.key)}
+          className={`min-h-[36px] whitespace-nowrap rounded-[6px] px-[12px] text-[13px] ${value === p.key ? 'bg-slate-900 font-semibold text-white' : 'text-slate-600 hover:text-slate-900'}`}
+        >
+          {p.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
-  useLiveEvent(['VEHICLE_UPDATED'], fetchFleet);
+/** Chooses between loading, error, empty and loaded content without changing the panel height */
+function PanelBody({ ready, failed, onRetry, empty, emptyText, placeholder, children }) {
+  if (!ready) return failed ? <LoadError onRetry={onRetry} /> : placeholder;
+  return empty ? <EmptyNote>{emptyText}</EmptyNote> : children();
+}
 
-  const [chartTimeframe, setChartTimeframe] = useState('7');
-  const [chartMode, setChartMode] = useState('profit'); // 'profit' | 'cash'
+const listPlaceholder = (rows) => (
+  <div className="space-y-[14px]">
+    {Array.from({ length: rows }, (_, i) => (
+      <div key={i} className="space-y-[6px]"><Placeholder className="h-[18px] w-2/3" /><Placeholder className="h-[8px]" /></div>
+    ))}
+  </div>
+);
 
-  // Sync chart timeframe when top page timeframe selector changes
-  useEffect(() => {
-    if (timeframe === 'TODAY' || timeframe === 'DAILY' || timeframe === 'YESTERDAY') {
-      setChartTimeframe('7');
-    } else if (timeframe === 'LAST_3_DAYS') {
-      setChartTimeframe('7');
-    } else if (timeframe === '1_WEEK' || timeframe === 'WEEKLY') {
-      setChartTimeframe('7');
-    } else if (timeframe === '1_MONTH' || timeframe === 'MONTHLY') {
-      setChartTimeframe('30');
-    } else if (timeframe === '1_YEAR' || timeframe === 'YEARLY') {
-      setChartTimeframe('12m');
-    }
-  }, [timeframe]);
+function RightNow({ data }) {
+  const { openOrders, materials, dailyClose } = data;
+  return (
+    <div className="flex flex-1 flex-col gap-[20px]">
+      <SegmentedTotal
+        total={openOrders.total}
+        unit={`open order${openOrders.total === 1 ? '' : 's'}`}
+        warning={openOrders.mostDaysLate > 0 && `Up to ${plural(openOrders.mostDaysLate, 'day')} late`}
+        stages={[
+          { name: 'Late', count: openOrders.late, colorClass: 'bg-rose-600' },
+          { name: 'Due today', count: openOrders.dueToday, colorClass: 'bg-brand' },
+          { name: 'Due later or no date', count: openOrders.dueLater, colorClass: 'bg-slate-400' }
+        ]}
+      />
+      <LimitBar
+        label="Materials above reorder level"
+        value={materials.available}
+        limit={materials.total}
+        note={materials.total === 0 && 'No material has a reorder level yet'}
+      />
+      <LimitBar
+        label="Daily close steps done"
+        value={dailyClose.confirmed}
+        limit={dailyClose.total}
+        note={dailyClose.waitingFor.length > 0 ? `Waiting for ${dailyClose.waitingFor.join(', ')}` : 'Today is closed'}
+      />
+    </div>
+  );
+}
 
-  const trendData = useMemo(() => {
-    if (!data) return [];
-    if (chartTimeframe === '12m') {
-      const trend = data.monthlyTrend || [];
-      return trend.map(m => chartMode === 'profit' ? ({
-        label: m.month,
-        'Net Sales (Ex-GST)': Number(m.netSalesExGst ?? m.sales ?? 0),
-        'Estimated COGS': Number(m.estimatedCogs || 0),
-        'Operating Expenses': Number(m.expenses || 0),
-        'Operating Profit': Number(m.operatingProfit || 0)
-      }) : ({
-        label: m.month,
-        'Cash Inflow': Number(m.cash || 0),
-        'Expenses + Vendor Paid': Number(m.expenses || 0) + Number(m.vendorPayments || 0),
-        'Material Purchases': Number(m.purchases || 0),
-        'Net Cash Flow': Number(m.netCashFlow ?? m.netCash ?? 0)
-      }));
-    } else {
-      const history = data.dailySalesHistory || [];
-      const daysNum = parseInt(chartTimeframe, 10) || 7;
-      const sliced = history.slice(-daysNum);
-      return sliced.map(d => chartMode === 'profit' ? ({
-        label: daysNum > 14 ? d.date?.substring(5) : d.day,
-        Date: d.date,
-        'Net Sales (Ex-GST)': Number(d.netSalesExGst ?? d.sales ?? 0),
-        'Estimated COGS': Number(d.estimatedCogs || 0),
-        'Operating Expenses': Number(d.expenses || 0),
-        'Operating Profit': Number(d.operatingProfit || 0)
-      }) : ({
-        label: daysNum > 14 ? d.date?.substring(5) : d.day,
-        Date: d.date,
-        'Cash Inflow': Number(d.cashCollected || 0),
-        'Expenses + Vendor Paid': Number(d.expenses || 0) + Number(d.vendorPayments || 0),
-        'Material Purchases': Number(d.purchases || 0),
-        'Net Cash Flow': Number(d.netCashFlow ?? d.netCash ?? 0)
-      }));
-    }
-  }, [data, chartTimeframe, chartMode]);
+function Balances({ balances, unpricedMaterials }) {
+  const rows = [
+    ['Customers owe us', formatCurrency(balances.customersOwe)],
+    ['We owe suppliers', formatCurrency(balances.owedToSuppliers)],
+    balances.bottlesWithCustomers !== null && ['19L bottles with customers', balances.bottlesWithCustomers.toLocaleString('en-US')]
+  ].filter(Boolean);
+  return (
+    <>
+      <dl className="divide-y divide-slate-100">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex items-baseline justify-between gap-[12px] py-[12px] first:pt-0">
+            <dt className="text-[13px] text-slate-700">{label}</dt>
+            <dd className="text-[15px] font-semibold tabular-nums text-slate-900">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {unpricedMaterials.length > 0 && (
+        <p className="mt-auto border-t border-slate-200 pt-[12px] text-[12px] leading-[16px] text-slate-500">
+          Profit is estimated too high: {unpricedMaterials.length === 1 ? unpricedMaterials[0] : `${unpricedMaterials.length} recipe materials`} {unpricedMaterials.length === 1 ? 'has' : 'have'} no purchase price, so {unpricedMaterials.length === 1 ? 'its' : 'their'} cost counts as zero.
+        </p>
+      )}
+    </>
+  );
+}
 
-  const getPeriodLabel = () => {
-    if (timeframe === 'DAILY' || timeframe === 'TODAY') return "Today's";
-    if (timeframe === 'YESTERDAY') return "Yesterday's";
-    if (timeframe === 'LAST_3_DAYS') return "Last 3 Days'";
-    if (timeframe === '1_WEEK') return "This Week's";
-    if (timeframe === 'YEARLY' || timeframe === '1_YEAR') return "This Year's";
-    return "This Month's";
-  };
+export default function OwnerDashboardView() {
+  const { tenant, isWadaana } = useTenant();
+  const [period, setPeriod] = useState('month');
+  const { data, isStale, failed, retry } = useOwnerDashboard(tenant, period);
 
-  const getPeriodText = () => {
-    if (timeframe === 'DAILY' || timeframe === 'TODAY') return 'today';
-    if (timeframe === 'YESTERDAY') return 'yesterday';
-    if (timeframe === 'LAST_3_DAYS') return 'past 3 days';
-    if (timeframe === '1_WEEK') return 'this week';
-    if (timeframe === 'YEARLY' || timeframe === '1_YEAR') return 'this year';
-    return 'this month';
-  };
+  // Period figures are only shown for the chosen period: faded while it loads, never after it failed
+  const periodData = failed && isStale ? null : data;
+  const fade = `transition-opacity ${isStale ? 'opacity-50' : ''}`;
+  const per = BUCKET_WORDS[periodData?.bucket] || BUCKET_WORDS.day;
+  const state = { ready: Boolean(periodData), failed, onRetry: retry };
 
   return (
-    <div className="space-y-4 pb-6">
-      {/* Top Action Header */}
-      <div className="card-surface p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="badge-brand">
-              <Sparkles size={11} />
-              {companyTitle}
-            </span>
-            <span className="text-[11px] text-slate-400 font-medium">Executive Overview</span>
+    <div className="@container pb-[24px]">
+      {/* The shared PageHeader follows the screen width; this one follows the content width */}
+      <header className="mb-[16px] flex flex-col gap-[12px] @min-[672px]:flex-row @min-[672px]:items-center @min-[672px]:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-[24px] font-bold leading-[32px] tracking-tight text-slate-900">Dashboard</h1>
+          <p className="text-[13px] leading-[20px] text-slate-500">How the business is doing and what needs action</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-[12px]">
+          <PeriodFilter value={period} onChange={setPeriod} />
+          <Link to="/orders?new=1" className="btn-primary min-h-[40px] text-[13px]"><Plus size={16} aria-hidden="true" /> New order</Link>
+        </div>
+      </header>
+
+      {failed && data && !isStale && (
+        <p role="alert" className="mb-[16px] flex flex-wrap items-center gap-[12px] text-[13px] text-slate-700">
+          Could not load the latest numbers. These are from the last update.
+          <button type="button" onClick={retry} className="btn-secondary min-h-[36px] text-[13px]">Try again</button>
+        </p>
+      )}
+
+      <div aria-busy={isStale || (!data && !failed)} className="grid grid-cols-2 gap-[16px] @min-[960px]:grid-cols-12">
+        {KEY_FIGURES.map((f) => (
+          <div key={f.key} className={`grid min-w-0 @min-[960px]:col-span-3 ${fade}`}>
+            <KeyFigureCard
+              label={f.label}
+              figure={periodData?.figures[f.key]}
+              comparisonLabel={periodData?.comparisonLabel}
+              lowerIsBetter={f.lowerIsBetter}
+              failed={failed}
+            />
           </div>
-          <h1 className="text-lg sm:text-xl font-bold mt-1 tracking-tight text-slate-900">
-            Operations &amp; Financials
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5 font-normal">
-            Sales, COGS profitability, cash drawer, operating expenses, and market balances.
-          </p>
-        </div>
+        ))}
 
-        <div className="flex items-center gap-2 self-start md:self-center">
-          <span className="text-xs text-slate-400">Timeframe:</span>
-          <TimeframeDropdown value={timeframe} onChange={setTimeframe} />
-        </div>
-      </div>
-
-      {/* 1. Executive Financial Overview Grid (4 Clean Flow Cards) */}
-      <section className="space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <ModernKpiCard 
-            icon={Wallet} 
-            title={`${getPeriodLabel()} Sales`} 
-            value={`Rs. ${Number(activeData?.sales || 0).toLocaleString()}`} 
-            subtitle={
-              activeData?.unprocessedOrdersCount > 0
-                ? `Ex-GST: Rs. ${Number(activeData.netSalesExGst || 0).toLocaleString()} • ${activeData.unprocessedOrdersCount} pending`
-                : `Ex-GST: Rs. ${Number(activeData.netSalesExGst || 0).toLocaleString()} • ${activeData?.ordersCount || 0} orders`
-            } 
-            variant="sky"
-            onClick={activeData?.unprocessedOrdersCount > 0 ? () => setShowUnprocessedModal(true) : undefined}
-          />
-          <ModernKpiCard 
-            icon={CreditCard} 
-            title={`${getPeriodLabel()} Cash Inflow`} 
-            value={`Rs. ${Number(activeData?.cash || 0).toLocaleString()}`} 
-            subtitle={`Expected Drawer (Cash): Rs. ${Number(activeData?.expectedDrawerCash || 0).toLocaleString()}`} 
-            variant="emerald"
-          />
-          <ModernKpiCard 
-            icon={Receipt} 
-            title={`${getPeriodLabel()} Operating Expenses`} 
-            value={`Rs. ${Number(activeData?.expenses || 0).toLocaleString()}`} 
-            subtitle={`Transport: Rs. ${Math.round(activeData?.transportExpenses || 0).toLocaleString()} • Purchases: Rs. ${Math.round(activeData?.purchases || 0).toLocaleString()} (Paid: Rs. ${Math.round(activeData?.vendorPayments || 0).toLocaleString()})`} 
-            variant="rose"
-            onClick={() => navigate('/expenses')}
-          />
-          <ModernKpiCard 
-            icon={Wallet} 
-            title={`${getPeriodLabel()} Operating Profit`} 
-            value={`Rs. ${operatingProfit.toLocaleString()}`} 
-            subtitle={`COGS: Rs. ${Number(activeData?.estimatedCogs || 0).toLocaleString()} (${activeData?.grossMarginPct || 0}% GM) • Net Cash: Rs. ${Number(activeData?.netCashFlow || 0).toLocaleString()}`} 
-            variant={operatingProfit >= 0 ? "emerald" : "rose"}
-          />
-        </div>
-
-        {/* Outstanding Balances (Customer Market Udhaar & Supplier Payables) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
-          <ModernKpiCard
-            icon={Users}
-            title="Market Udhaar (Receivables)"
-            value={`Rs. ${totalReceivables.toLocaleString()}`}
-            subtitle="Customer unpaid orders & credit balance"
-            variant="amber"
-            onClick={() => navigate('/orders')}
-          />
-          <ModernKpiCard
-            icon={ShoppingCart}
-            title="Supplier Udhaar (Payables)"
-            value={`Rs. ${Number(data?.pendingVendorPayables || 0).toLocaleString()}`}
-            subtitle="Pending raw material supplier bills"
-            variant="rose"
-            onClick={() => navigate('/purchases')}
-          />
-        </div>
-
-        {/* Payment Channels & Size Breakdown */}
-        <CashBreakdownSection 
-          cashByMethod={activeData?.cashByMethod} 
-          salesBySize={activeData?.salesBySize} 
-          cashBySize={activeData?.cashBySize} 
-        />
-      </section>
-
-      {/* 2. Interactive Recharts Analytics (2-Mode Profitability vs Cash Flow) */}
-      <div className="card-surface p-4 sm:p-5 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2 flex-wrap">
-            <BarChart3 size={17} className="text-slate-600" />
-            <h3 className="font-bold text-slate-800 text-xs sm:text-sm uppercase tracking-wider">
-              {chartMode === 'profit' ? 'Profitability & COGS Trajectory' : 'Cash Flow & Treasury Trajectory'}
-            </h3>
-            <div className="inline-flex rounded-lg p-0.5 bg-slate-100 border border-slate-200 text-[11px] ml-1">
-              <button
-                type="button"
-                onClick={() => setChartMode('profit')}
-                className={`px-2.5 py-1 rounded-md font-bold transition cursor-pointer ${
-                  chartMode === 'profit' ? 'bg-white text-brand shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Profitability &amp; COGS
-              </button>
-              <button
-                type="button"
-                onClick={() => setChartMode('cash')}
-                className={`px-2.5 py-1 rounded-md font-bold transition cursor-pointer ${
-                  chartMode === 'cash' ? 'bg-white text-brand shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Cash Flow &amp; Treasury
-              </button>
-            </div>
-          </div>
-          <select
-            value={chartTimeframe}
-            onChange={(e) => setChartTimeframe(e.target.value)}
-            className="select-base text-xs py-1 px-2.5 w-auto cursor-pointer"
+        <Panel title={`Sales ${per}`} className={`col-span-2 @min-[960px]:col-span-8 ${fade}`} bodyClassName="min-h-[324px] justify-center">
+          <PanelBody
+            {...state}
+            empty={!periodData?.salesTrend.some((b) => b.sales > 0)}
+            emptyText="No sales came in during this period."
+            placeholder={<Placeholder className="h-[280px]" />}
           >
-            <option value="7">Past 7 Days</option>
-            <option value="14">Past 14 Days</option>
-            <option value="30">Past 30 Days</option>
-            <option value="12m">Past 12 Months</option>
-          </select>
+            {() => <TrendArea rows={periodData.salesTrend} seriesKey="sales" name="Sales" caption={`Sales ${per}, without GST`} height={TREND_HEIGHT} />}
+          </PanelBody>
+        </Panel>
+
+        <Panel title="Right now" className="col-span-2 @min-[672px]:col-span-1 @min-[960px]:col-span-4" bodyClassName="min-h-[324px]">
+          <PanelBody ready={Boolean(data)} failed={failed} onRetry={retry} placeholder={listPlaceholder(6)}>
+            {() => <RightNow data={data.rightNow} />}
+          </PanelBody>
+        </Panel>
+
+        <Panel title={`Money received ${per}`} className={`col-span-2 @min-[672px]:col-span-1 @min-[960px]:col-span-4 ${fade}`} bodyClassName="min-h-[288px]">
+          <PanelBody
+            {...state}
+            empty={!periodData?.receivedTrend.some((b) => b.cash > 0 || b.bank > 0)}
+            emptyText="No money came in during this period."
+            placeholder={<Placeholder className="h-[256px]" />}
+          >
+            {() => <ReceivedBars rows={periodData.receivedTrend} split={periodData.receivedSplit} caption={`Money received ${per}`} height={BARS_HEIGHT} />}
+          </PanelBody>
+        </Panel>
+
+        <Panel title="Top products by sales" className={`col-span-2 @min-[672px]:col-span-1 @min-[960px]:col-span-4 ${fade}`} bodyClassName="min-h-[288px]">
+          <PanelBody {...state} empty={periodData?.topProducts.length === 0} emptyText="No products were sold during this period." placeholder={listPlaceholder(5)}>
+            {() => <RankingList items={periodData.topProducts} />}
+          </PanelBody>
+        </Panel>
+
+        <Panel title="Top expenses by category" className={`col-span-2 @min-[672px]:col-span-1 @min-[960px]:col-span-4 ${fade}`} bodyClassName="min-h-[288px]">
+          <PanelBody {...state} empty={periodData?.topExpenses.length === 0} emptyText="No expenses were logged during this period." placeholder={listPlaceholder(5)}>
+            {() => <RankingList items={periodData.topExpenses} />}
+          </PanelBody>
+        </Panel>
+
+        <div className="col-span-2 grid min-w-0 @min-[960px]:col-span-8">
+          <WorkList title="Needs action" groups={data && buildGroups(data.workList, isWadaana)} failed={failed} onRetry={retry} />
         </div>
 
-        <div className="w-full h-64 sm:h-72 pt-2">
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={trendData} margin={{ top: 10, right: 12, left: 16, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-              <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#64748b', fontWeight: 600 }} axisLine={false} tickLine={false} />
-              <YAxis tickFormatter={formatCompactCurrency} tick={{ fontSize: 10, fill: '#64748b', fontWeight: 600 }} axisLine={false} tickLine={false} />
-              <Tooltip content={<ChartTooltip formatter={formatCurrency} />} />
-              <Legend wrapperStyle={{ paddingTop: '8px', fontSize: '11px', fontWeight: 600 }} iconType="circle" />
-              {chartMode === 'profit' ? (
-                <>
-                  <Bar dataKey="Net Sales (Ex-GST)" fill="#3b82f6" radius={[4, 4, 0, 0]} maxBarSize={32} />
-                  <Bar dataKey="Estimated COGS" fill="#f59e0b" radius={[4, 4, 0, 0]} maxBarSize={32} />
-                  <Bar dataKey="Operating Expenses" fill="#f43f5e" radius={[4, 4, 0, 0]} maxBarSize={32} />
-                  <Line type="monotone" dataKey="Operating Profit" stroke="#10b981" strokeWidth={2.5} dot={{ r: 3, fill: '#10b981' }} activeDot={{ r: 5 }} />
-                </>
-              ) : (
-                <>
-                  <Bar dataKey="Cash Inflow" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={32} />
-                  <Bar dataKey="Expenses + Vendor Paid" fill="#f43f5e" radius={[4, 4, 0, 0]} maxBarSize={32} />
-                  <Bar dataKey="Material Purchases" fill="#8b5cf6" radius={[4, 4, 0, 0]} maxBarSize={32} />
-                  <Line type="monotone" dataKey="Net Cash Flow" stroke="#0284c7" strokeWidth={2.5} dot={{ r: 3, fill: '#0284c7' }} activeDot={{ r: 5 }} />
-                </>
-              )}
-            </ComposedChart>
-          </ResponsiveContainer>
-        </div>
+        <Panel title="Still to settle" className="col-span-2 @min-[960px]:col-span-4" bodyClassName="min-h-[160px]">
+          <PanelBody ready={Boolean(data)} failed={failed} onRetry={retry} placeholder={listPlaceholder(3)}>
+            {() => <Balances balances={data.balances} unpricedMaterials={data.unpricedMaterials} />}
+          </PanelBody>
+        </Panel>
       </div>
-
-      {/* Customer Risk & Bottle Intelligence Hub — Consolidated & Non-Bloated */}
-      <CustomerRiskHub />
-
-      {/* 3. Operational Cockpit: 2-Column Split for high-density overview with minimal scrolling */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 pt-1">
-        {/* Left Column (7 cols): Purchasing, Payables & Logistics */}
-        <div className="lg:col-span-7 space-y-4">
-          {/* Procurement Summary & Payables */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <ShoppingCart size={16} className="text-slate-500" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">Procurement &amp; Payables</h3>
-              </div>
-              <div className="flex items-center gap-2 text-xs">
-                <span className="text-slate-500 font-medium">Pending Payables:</span>
-                <span className="font-mono font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">
-                  Rs. {Number(data?.pendingVendorPayables || 0).toLocaleString()}
-                </span>
-              </div>
-            </div>
-            <PurchasingSummaryTab summary={summary} loading={summaryLoading} />
-          </div>
-
-          {/* Transport & Fleet Status (Driven by synced analytics expenses + vehicles count) */}
-          {fleetLoaded && (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Fuel size={16} className="text-brand" />
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">Transport &amp; Fleet Status</h3>
-                </div>
-                <Link
-                  to="/transport?tab=fleet"
-                  className="text-xs font-semibold text-brand flex items-center gap-1 hover:underline"
-                >
-                  View Fleet &rarr;
-                </Link>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <ModernKpiCard
-                  icon={Car}
-                  title="Active Fleet Size"
-                  value={`${vehicleCount} Vehicles`}
-                  subtitle="Operational delivery units"
-                  variant="brand"
-                  onClick={() => navigate('/transport?tab=fleet')}
-                />
-                <ModernKpiCard
-                  icon={Fuel}
-                  title={`${getPeriodLabel()} Transport Spend`}
-                  value={`Rs. ${Math.round(activeData.transportExpenses || 0).toLocaleString()}`}
-                  subtitle={`General expenses (${getPeriodText()}): Rs. ${Math.round(activeData.generalExpenses || 0).toLocaleString()}`}
-                  variant="brand"
-                  onClick={() => navigate('/transport?tab=expenses')}
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={() => navigate('/transport?tab=expenses')}
-                className="w-full py-2 px-3 bg-slate-50 hover:bg-slate-100 text-brand font-bold text-xs rounded-xl border border-slate-200/80 transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
-              >
-                <span>Open Transport Expense Log</span>
-                <span>&rarr;</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Right Column (5 cols): Plant Production Scrap & Inventory Health */}
-        <div className="lg:col-span-5 space-y-4">
-          {/* Low Stock Raw Material Warning (Alert) */}
-          <LowStockAlertGrid count={data?.lowStockMaterialsCount} list={data?.lowStockMaterialsList} />
-
-          {/* Production Scrap & Material Loss */}
-          <ProductionScrapLossWidget timeframe={timeframe} />
-        </div>
-      </div>
-
-      {/* Unprocessed Orders Modal */}
-      <UnprocessedOrdersModal
-        isOpen={showUnprocessedModal}
-        onClose={() => setShowUnprocessedModal(false)}
-        unprocessedOrders={data?.unprocessedOrders || []}
-        timeframeLabel={getPeriodLabel()}
-        totalSales={activeData.sales}
-        deliveredSales={activeData.deliveredSales}
-        unprocessedSales={activeData.unprocessedSales}
-      />
     </div>
   );
 }

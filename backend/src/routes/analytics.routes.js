@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getDashboardAnalytics, streamDashboardAnalytics, getPurchasingSummary, getProductionDashboard, getDailySummary, getBottleCustody, getProductionLoss } from '../controllers/analytics.controller.js';
+import { getOwnerDashboard } from '../controllers/ownerDashboard.controller.js';
 import { getMMAlerts } from '../controllers/alerts.controller.js';
 import { verifyJWT } from '../middlewares/auth.middleware.js';
 import { requireRoles } from '../middlewares/role.middleware.js';
@@ -7,6 +8,7 @@ import { requireRoles } from '../middlewares/role.middleware.js';
 const router = Router();
 
 router.use(verifyJWT);
+router.get('/owner-dashboard', requireRoles('OWNER'), getOwnerDashboard);
 router.get('/dashboard', requireRoles('OWNER', 'ADMIN', 'ACCOUNTANT', 'MARKETING_MANAGER'), getDashboardAnalytics);
 router.get('/dashboard/stream', requireRoles('OWNER', 'ADMIN', 'ACCOUNTANT', 'MARKETING_MANAGER'), streamDashboardAnalytics);
 router.get('/purchasing-summary', requireRoles('OWNER', 'ADMIN', 'ACCOUNTANT'), getPurchasingSummary);

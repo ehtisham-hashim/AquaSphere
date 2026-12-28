@@ -2,6 +2,8 @@ import { prisma } from '../config/db.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { getTenantPrefix } from '../utils/tenant.js';
+import { dateKeyToDbDate, toDateKey } from '../utils/businessTime.js';
+import { OVERDUE_AFTER_DAYS, RECEIVED_PAYMENT_FILTER, groupOverdueBills, loadOpenBills, spotSaleAmounts } from '../services/finance.service.js';
 
 const getPrefix = getTenantPrefix;
 
@@ -96,11 +98,11 @@ export const getAdminDashboard = asyncHandler(async (req, res) => {
     // Cash collected in timeframe
     prisma[`${prefix}Payment`].aggregate({
       _sum: { amount: true },
-      where: { createdAt: { gte: startDate, lte: endOfDay } }
+      where: { createdAt: { gte: startDate, lte: endOfDay }, ...RECEIVED_PAYMENT_FILTER }
     }),
-    // Daily close status
-    prisma[`${prefix}DailyClose`].findFirst({
-      where: { date: { gte: startDate, lte: endOfDay } }
+    // Daily close status of the last day in the timeframe
+    prisma[`${prefix}DailyClose`].findUnique({
+      where: { date: dateKeyToDbDate(toDateKey(endOfDay)) }
     }),
     // Spot sales aggregates in timeframe
     prisma[`${prefix}SpotSale`].aggregate({
@@ -330,15 +332,15 @@ export const getAdminCashSummary = asyncHandler(async (req, res) => {
   const [paymentsSum, paymentsByMethodList, paymentsCount, spotSalesCount, ordersList, spotSalesList] = await Promise.all([
     prisma[`${prefix}Payment`].aggregate({
       _sum: { amount: true },
-      where: { createdAt: { gte: startOfDay, lte: endOfDay } }
+      where: { createdAt: { gte: startOfDay, lte: endOfDay }, ...RECEIVED_PAYMENT_FILTER }
     }),
     prisma[`${prefix}Payment`].groupBy({
       by: ['type'],
-      where: { createdAt: { gte: startOfDay, lte: endOfDay } },
+      where: { createdAt: { gte: startOfDay, lte: endOfDay }, ...RECEIVED_PAYMENT_FILTER },
       _sum: { amount: true }
     }),
     prisma[`${prefix}Payment`].count({
-      where: { createdAt: { gte: startOfDay, lte: endOfDay } }
+      where: { createdAt: { gte: startOfDay, lte: endOfDay }, ...RECEIVED_PAYMENT_FILTER }
     }),
     prisma[`${prefix}SpotSale`].count({
       where: { createdAt: { gte: startOfDay, lte: endOfDay } }
@@ -346,7 +348,7 @@ export const getAdminCashSummary = asyncHandler(async (req, res) => {
     prisma[`${prefix}Order`].findMany({
       where: { createdAt: { gte: startOfDay, lte: endOfDay }, deliveryStatus: { not: 'CANCELLED' } },
       select: {
-        payments: { select: { amount: true } },
+        payments: { where: RECEIVED_PAYMENT_FILTER, select: { amount: true } },
         items: { select: { quantity: true, price: true, item: { select: { name: true } } } }
       }
     }),
@@ -369,7 +371,7 @@ export const getAdminCashSummary = asyncHandler(async (req, res) => {
   ]);
 
   const totalPayments = Number(paymentsSum._sum.amount || 0);
-  const totalSpotSales = spotSalesList.reduce((sum, s) => sum + Number(s.amountPaid || s.cashCollected || 0), 0);
+  const totalSpotSales = spotSalesList.reduce((sum, s) => sum + spotSaleAmounts(s).received.toNumber(), 0);
 
   // Group payments and spot sales by actual method
   const byMethod = { CASH: 0, BANK_TRANSFER: 0, EASYPAISA: 0, JAZZCASH: 0, CHEQUE: 0 };
@@ -387,7 +389,7 @@ export const getAdminCashSummary = asyncHandler(async (req, res) => {
 
   spotSalesList.forEach(s => {
     const method = (s.paymentMethod || 'CASH').toUpperCase();
-    const amt = Number(s.amountPaid || s.cashCollected || 0);
+    const amt = spotSaleAmounts(s).received.toNumber();
     if (byMethod[method] !== undefined) {
       byMethod[method] += amt;
     } else {
@@ -456,7 +458,7 @@ export const getAdminCashSummary = asyncHandler(async (req, res) => {
     cashBySize,
     paymentsCount,
     spotSalesCount,
-    date: startOfDay.toISOString().split('T')[0]
+    date: toDateKey(startOfDay)
     // NOTE: No profit, no COGS, no expense data — intentionally excluded per §4 permission matrix
   }, 'Admin cash summary fetched'));
 });
@@ -475,56 +477,37 @@ export const getCustomerAlerts = asyncHandler(async (req, res) => {
   const sevenDaysAgo = new Date();
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
-  const thirtyDaysAgo = new Date();
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-
-  const allCustomers = await prisma[`${prefix}Customer`].findMany({
-    where: { archivedAt: null },
-    select: {
-      id: true,
-      name: true,
-      phone: true,
-      type: true,
-      currentBalance: true,
-      creditDuration: true,
-      lastDeliveryAt: true,
-      createdAt: true,
-      orders: {
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-        select: {
-          id: true,
-          createdAt: true,
-          deliveryStatus: true,
-          paymentStatus: true,
-          items: { select: { quantity: true, price: true } }
-        }
+  const [allCustomers, openBills] = await Promise.all([
+    prisma[`${prefix}Customer`].findMany({
+      where: { archivedAt: null },
+      select: {
+        id: true,
+        name: true,
+        phone: true,
+        type: true,
+        lastDeliveryAt: true,
+        createdAt: true,
+        orders: { orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true } }
       }
-    }
-  });
+    }),
+    loadOpenBills(prisma, prefix)
+  ]);
 
   // Credit breaches — deprecated, kept as empty array for backwards compatibility
   const creditBreaches = [];
 
   // Unpaid bills older than 7 days
-  const unpaidBillOver7Days = [];
-  allCustomers.forEach(c => {
-    const oldUnpaid = c.orders.filter(o => (o.paymentStatus === 'UNPAID' || o.paymentStatus === 'PARTIAL') && new Date(o.createdAt) < sevenDaysAgo);
-    if (oldUnpaid.length > 0) {
-      const unpaidSum = oldUnpaid.reduce((sum, o) => sum + (o.items?.reduce((s, i) => s + (Number(i.quantity || 0) * Number(i.price || 0)), 0) || 0), 0);
-      unpaidBillOver7Days.push({
-        id: c.id,
-        name: c.name,
-        phone: c.phone,
-        type: c.type,
-        unpaidAmount: unpaidSum,
-        oldestOrderDate: oldUnpaid[oldUnpaid.length - 1].createdAt,
-        daysOverdue: Math.floor((Date.now() - new Date(oldUnpaid[oldUnpaid.length - 1].createdAt).getTime()) / (1000 * 60 * 60 * 24)),
-        alertType: 'UNPAID_BILL_OVER_7D',
-        recommendation: 'Generate invoice and contact customer for collection.'
-      });
-    }
-  });
+  const unpaidBillOver7Days = groupOverdueBills(openBills, new Date()).map(({ customer, amount, oldestAt, oldestDays }) => ({
+    id: customer.id,
+    name: customer.name,
+    phone: customer.phone,
+    type: customer.type,
+    unpaidAmount: amount.toNumber(),
+    oldestOrderDate: oldestAt,
+    daysOverdue: oldestDays,
+    alertType: 'UNPAID_BILL_OVER_7D',
+    recommendation: 'Generate invoice and contact customer for collection.'
+  }));
 
   // Inactivity / No repeat order in 7+ days
   const inactiveCustomers = allCustomers.filter(c => {
@@ -575,7 +558,7 @@ export const getNotificationAlerts = asyncHandler(async (req, res) => {
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
   // Consolidated parallel fetch across multi-tenant models
-  const [customerLogs, items, allCustomers] = await Promise.all([
+  const [customerLogs, items, allCustomers, openBills] = await Promise.all([
     prisma[`${prefix}AuditLog`].findMany({
       where: {
         action: { in: ['CUSTOMER_ADDED', 'CUSTOMER_CREATED'] }
@@ -594,22 +577,12 @@ export const getNotificationAlerts = asyncHandler(async (req, res) => {
         name: true,
         phone: true,
         currentBalance: true,
-        creditDuration: true,
         lastDeliveryAt: true,
         createdAt: true,
-        orders: {
-          orderBy: { createdAt: 'desc' },
-          take: 5,
-          select: {
-            id: true,
-            createdAt: true,
-            deliveryStatus: true,
-            paymentStatus: true,
-            items: { select: { quantity: true, price: true } }
-          }
-        }
+        orders: { orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true } }
       }
-    })
+    }),
+    loadOpenBills(prisma, prefix)
   ]);
 
   // Extract user names for audit logs
@@ -652,36 +625,26 @@ export const getNotificationAlerts = asyncHandler(async (req, res) => {
     }));
 
   // 3. Customer Unpaid & Dues Pending Alerts (custom creditDuration per customer, default 7 days)
+  const creditDays = (customer) => (Number(customer.creditDuration) > 0 ? Number(customer.creditDuration) : OVERDUE_AFTER_DAYS);
+  const overdueByCustomer = new Map(
+    groupOverdueBills(openBills, new Date(), creditDays).map((entry) => [entry.customer.id, entry])
+  );
   const unpaidAlerts = [];
   allCustomers.forEach(c => {
-    const durationDays = Number(c.creditDuration) > 0 ? Number(c.creditDuration) : 7;
-    const durationThreshold = new Date();
-    durationThreshold.setDate(durationThreshold.getDate() - durationDays);
+    const overdue = overdueByCustomer.get(c.id);
+    const balance = Number(c.currentBalance || 0);
+    if (!overdue && balance <= 0) return;
 
-    const oldUnpaid = c.orders.filter(
-      o => (o.paymentStatus === 'UNPAID' || o.paymentStatus === 'PARTIAL') && new Date(o.createdAt) < durationThreshold
-    );
-    const unpaidSum = oldUnpaid.reduce(
-      (sum, o) => sum + (o.items?.reduce((s, i) => s + (Number(i.quantity || 0) * Number(i.price || 0)), 0) || 0),
-      0
-    );
-    const totalDue = Math.max(unpaidSum, Number(c.currentBalance || 0));
-
-    if (totalDue > 0 && (oldUnpaid.length > 0 || Number(c.currentBalance || 0) > 0)) {
-      const oldestDate = oldUnpaid.length > 0 ? oldUnpaid[oldUnpaid.length - 1].createdAt : null;
-      const daysOverdue = oldestDate
-        ? Math.floor((Date.now() - new Date(oldestDate).getTime()) / (1000 * 60 * 60 * 24))
-        : durationDays;
-
-      unpaidAlerts.push({
-        id: `unpaid-${c.id}`,
-        action: 'CUSTOMER_UNPAID',
-        entityId: c.id,
-        performedBy: 'Accounts Monitor',
-        details: `Customer "${c.name}" has pending dues of Rs. ${totalDue.toLocaleString()} (${daysOverdue} days overdue, limit: ${durationDays} days)`,
-        createdAt: oldestDate || new Date().toISOString()
-      });
-    }
+    unpaidAlerts.push({
+      id: `unpaid-${c.id}`,
+      action: 'CUSTOMER_UNPAID',
+      entityId: c.id,
+      performedBy: 'Accounts Monitor',
+      details: overdue
+        ? `Customer "${c.name}" has overdue bills of Rs. ${overdue.amount.toNumber().toLocaleString()} (oldest ${overdue.oldestDays} days old, limit: ${creditDays(overdue.customer)} days)`
+        : `Customer "${c.name}" has pending dues of Rs. ${balance.toLocaleString()}`,
+      createdAt: overdue?.oldestAt || new Date().toISOString()
+    });
   });
 
   // 4. Inactive / No Repeat Purchase in 7+ days
