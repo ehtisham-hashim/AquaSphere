@@ -128,7 +128,7 @@ export default function MarketingDashboardView({ data }) {
   }, [data, selectedDays]);
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto pb-6 text-slate-800">
+    <div className="space-y-4 pb-6 text-slate-800">
       {/* Top Action Header */}
       <div className="card-surface p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
