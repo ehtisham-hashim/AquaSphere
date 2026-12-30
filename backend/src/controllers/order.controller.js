@@ -1,7 +1,6 @@
 import { prisma } from '../config/db.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
-import { broadcastDashboardUpdate } from './analytics.controller.js';
 import { broadcastEvent } from '../utils/sseBus.js';
 import { getTenantPrefix } from '../utils/tenant.js';
 import { createAuditLog } from '../utils/auditLog.js';
@@ -287,7 +286,6 @@ export const createOrder = asyncHandler(async (req, res) => {
   }, { maxWait: 10000, timeout: 30000 });
 
   broadcastEvent(prefix, 'ORDER_UPDATED', { orderId: order.id });
-  broadcastDashboardUpdate(prefix);
   return sendSuccess(res, order, 201);
 });
 
@@ -352,7 +350,6 @@ export const updateOrder = asyncHandler(async (req, res) => {
     return resOrder;
   }, { maxWait: 10000, timeout: 30000 });
 
-  broadcastDashboardUpdate(prefix);
   broadcastEvent(prefix, 'ORDER_UPDATED', { orderId: updated.id });
   return sendSuccess(res, attachOrderBalances(updated));
 });
@@ -743,7 +740,6 @@ export const deliverOrder = asyncHandler(async (req, res) => {
     return updated;
   }, { maxWait: 10000, timeout: 30000 });
 
-  broadcastDashboardUpdate(prefix);
   broadcastEvent(prefix, 'ORDER_UPDATED', { orderId: order.id });
   broadcastEvent(prefix, 'INVENTORY_CHANGED');
   return sendSuccess(res, order);
@@ -856,7 +852,6 @@ export const recordOrderPayment = asyncHandler(async (req, res) => {
     return orderUpdated;
   });
 
-  broadcastDashboardUpdate(prefix);
   broadcastEvent(prefix, 'ORDER_UPDATED', { orderId: updated.id });
   return sendSuccess(res, updated);
 });
@@ -951,7 +946,6 @@ export const toggleOrderGst = asyncHandler(async (req, res) => {
   });
 
   broadcastEvent(prefix, 'ORDER_UPDATED', { orderId: updatedOrder.id });
-  broadcastDashboardUpdate(prefix);
   return sendSuccess(res, attachOrderBalances(updatedOrder));
 });
 
@@ -997,7 +991,6 @@ export const cancelOrder = asyncHandler(async (req, res) => {
     }, tx);
   });
 
-  broadcastDashboardUpdate(prefix);
   broadcastEvent(prefix, 'ORDER_UPDATED', { orderId: id });
   return sendSuccess(res, null, 200, { message: 'Order marked as cancelled' });
 });
@@ -1141,7 +1134,6 @@ export const deleteOrder = asyncHandler(async (req, res) => {
     });
   }, { maxWait: 10000, timeout: 30000 });
 
-  broadcastDashboardUpdate(prefix);
   broadcastEvent(prefix, 'ORDER_UPDATED', { deletedOrderId: id });
   broadcastEvent(prefix, 'INVENTORY_CHANGED');
   broadcastEvent(prefix, 'CUSTOMER_UPDATED', { customerId: order.customerId });

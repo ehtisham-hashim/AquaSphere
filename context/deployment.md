@@ -165,30 +165,16 @@ Express must trust Traefik's proxy headers. If missing, `express-rate-limit` wil
 app.set('trust proxy', 1);
 ```
 
-### 4.2 Server-Sent Events (SSE) Buffering Fix (`analytics.controller.js`)
+### 4.2 Server-Sent Events (SSE) Buffering Fix (`sseBus.js`)
 
-Traefik buffers HTTP responses by default. For the live dashboard SSE stream (`/api/v1/analytics/dashboard/stream`) to stay connected without hanging or dropping:
+Traefik buffers HTTP responses by default. For the live event stream (`/api/v1/events/stream`) to stay connected without hanging or dropping:
 
 ```javascript
-// backend/src/controllers/analytics.controller.js
-export const streamDashboardAnalytics = asyncHandler(async (req, res) => {
-  const prefix = getTenantPrefix(req);
-  res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-cache, no-transform');
-  res.setHeader('Connection', 'keep-alive');
-  res.setHeader('X-Accel-Buffering', 'no'); // Tells Traefik not to buffer stream packets
-
-  cachedDashboardData[prefix] = await computeDashboardAnalytics(prefix);
-  res.write(`data: ${JSON.stringify({ success: true, data: cachedDashboardData[prefix] })}\n\n`);
-
-  sseClients[prefix].push(res);
-
-  const heartbeat = setInterval(() => res.write(':heartbeat\n\n'), 30000);
-  req.on('close', () => {
-    clearInterval(heartbeat);
-    sseClients[prefix] = sseClients[prefix].filter(client => client !== res);
-  });
-});
+// backend/src/utils/sseBus.js
+res.setHeader('Content-Type', 'text/event-stream');
+res.setHeader('Cache-Control', 'no-cache, no-transform');
+res.setHeader('Connection', 'keep-alive');
+res.setHeader('X-Accel-Buffering', 'no'); // Tells Traefik not to buffer stream packets
 ```
 
 ---
@@ -421,5 +407,5 @@ chmod +x /root/backup-db.sh
 Once deployed:
 1. **Health Check**: Visit `https://api.aquasphere.yourdomain.com/` $\rightarrow$ should return `{ status: "ok" }`.
 2. **Swagger Console**: Visit `https://api.aquasphere.yourdomain.com/api-docs` $\rightarrow$ verify all endpoints respond properly.
-3. **Live Dashboard SSE**: Open browser DevTools $\rightarrow$ Network $\rightarrow$ inspect `/api/v1/analytics/dashboard/stream` $\rightarrow$ verify packets stream continuously with status `200` without connection drops.
+3. **Live events SSE**: Open browser DevTools $\rightarrow$ Network $\rightarrow$ inspect `/api/v1/events/stream` $\rightarrow$ verify packets stream continuously with status `200` without connection drops.
 4. **Log Inspection**: In Dokploy dashboard $\rightarrow$ **Logs** $\rightarrow$ verify Morgan production logs output cleanly formatted JSON entries.

@@ -1,4 +1,6 @@
 import { prisma } from '../config/db.js';
+import { VEHICLE_COST_FILTER } from '../constants/expenseCategories.js';
+import { dailyCloseRange, loadExpectedCash } from '../services/dailyClose.service.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { getTenantPrefix } from '../utils/tenant.js';
@@ -6,14 +8,6 @@ import { createAuditLog } from '../utils/auditLog.js';
 import { sendSuccess } from '../utils/response.js';
 import { invalidateDailyCloseLockCache } from '../middlewares/dailyClose.middleware.js';
 import { broadcastEvent } from '../utils/sseBus.js';
-
-const parseDateRange = (dateStr) => {
-  const start = new Date(dateStr);
-  start.setUTCHours(0, 0, 0, 0);
-  const next = new Date(start);
-  next.setDate(next.getDate() + 1);
-  return { start, next, dateKey: start.toISOString().split('T')[0] };
-};
 
 /** Ensures authenticated user belongs to the active company tenant */
 const assertTenantUser = async (prefix, userId) => {
@@ -37,7 +31,7 @@ export const closeDay = asyncHandler(async (req, res) => {
 
   const prefix = getTenantPrefix(req);
   await assertTenantUser(prefix, req.user.id);
-  const { start: targetDate, next: nextDate, dateKey } = parseDateRange(date);
+  const { start: targetDate, next: nextDate, dateKey } = dailyCloseRange(date);
   const dailyCloseModel = prisma[`${prefix}DailyClose`];
 
   const existing = await dailyCloseModel.findFirst({ where: { date: targetDate } });
@@ -62,32 +56,7 @@ export const closeDay = asyncHandler(async (req, res) => {
     throw new ApiError(400, `Cannot finalize day: All department verifications are required before final lock. Pending: ${pending.join(', ')}.`);
   }
 
-  // Calculate expected cash in drawer
-  const [cashDeliveryPayments, spotSalesCashAgg, expensesAgg, vendorCashPayments] = await Promise.all([
-    prisma[`${prefix}Payment`].aggregate({
-      _sum: { amount: true },
-      where: { createdAt: { gte: targetDate, lt: nextDate }, type: 'CASH' }
-    }),
-    prisma[`${prefix}SpotSale`].aggregate({
-      _sum: { cashCollected: true },
-      where: { createdAt: { gte: targetDate, lt: nextDate }, paymentMethod: { equals: 'CASH', mode: 'insensitive' } }
-    }),
-    prisma[`${prefix}Expense`].aggregate({
-      _sum: { amount: true },
-      where: { createdAt: { gte: targetDate, lt: nextDate } }
-    }),
-    prisma[`${prefix}VendorPayment`].aggregate({
-      _sum: { amount: true },
-      where: { createdAt: { gte: targetDate, lt: nextDate }, paymentMethod: { equals: 'CASH', mode: 'insensitive' } }
-    })
-  ]);
-
-  const cashDeliveries = parseFloat(cashDeliveryPayments._sum.amount || 0);
-  const cashSpotSales = parseFloat(spotSalesCashAgg._sum.cashCollected || 0);
-  const totalExpenses = parseFloat(expensesAgg._sum.amount || 0);
-  const vendorCashPaid = parseFloat(vendorCashPayments._sum.amount || 0);
-
-  const expectedCash = cashDeliveries + cashSpotSales - totalExpenses - vendorCashPaid;
+  const expectedCash = (await loadExpectedCash(prisma, prefix, { start: targetDate, next: nextDate })).toNumber();
   const parsedActualCash = actualCash !== undefined && actualCash !== null && actualCash !== '' ? parseFloat(actualCash) : null;
   const cashDifference = parsedActualCash !== null ? parsedActualCash - expectedCash : null;
 
@@ -126,7 +95,7 @@ export const getDailyCloseStatus = asyncHandler(async (req, res) => {
   if (!date) throw new ApiError(400, 'Date is required');
 
   const prefix = getTenantPrefix(req);
-  const { start: targetDate, next: nextDate } = parseDateRange(date);
+  const { start: targetDate, next: nextDate } = dailyCloseRange(date);
 
   const [existing, prodStats, orderStats, customerBottleStats, pendingBatchesCount, negativeStockCount, consumptions, transportExpenses, totalVehicles] = await Promise.all([
     prisma[`${prefix}DailyClose`].findFirst({
@@ -162,13 +131,7 @@ export const getDailyCloseStatus = asyncHandler(async (req, res) => {
       select: { quantityUsed: true, item: { select: { name: true, unit: true } } }
     }),
     prisma[`${prefix}Expense`].findMany({
-      where: {
-        createdAt: { gte: targetDate, lt: nextDate },
-        OR: [
-          { vehicleId: { not: null } },
-          { category: { in: ['Fuel / Transport', 'Fuel', 'Vehicle Repairs', 'Vehicle Repair', 'Maintenance'] } }
-        ]
-      },
+      where: { createdAt: { gte: targetDate, lt: nextDate }, ...VEHICLE_COST_FILTER },
       include: { vehicle: { select: { id: true, name: true, plateNumber: true } } }
     }),
     prisma[`${prefix}Vehicle`].count({ where: { isActive: true } })
@@ -264,7 +227,7 @@ export const pmConfirmDailyClose = asyncHandler(async (req, res) => {
 
   const prefix = getTenantPrefix(req);
   await assertTenantUser(prefix, req.user.id);
-  const { start: targetDate, dateKey } = parseDateRange(date);
+  const { start: targetDate, dateKey } = dailyCloseRange(date);
   const dailyCloseModel = prisma[`${prefix}DailyClose`];
 
   const existing = await dailyCloseModel.findFirst({ where: { date: targetDate } });
@@ -298,7 +261,7 @@ export const mmConfirmDailyClose = asyncHandler(async (req, res) => {
 
   const prefix = getTenantPrefix(req);
   await assertTenantUser(prefix, req.user.id);
-  const { start: targetDate, dateKey } = parseDateRange(date);
+  const { start: targetDate, dateKey } = dailyCloseRange(date);
   const dailyCloseModel = prisma[`${prefix}DailyClose`];
 
   const existing = await dailyCloseModel.findFirst({ where: { date: targetDate } });
@@ -332,7 +295,7 @@ export const tmConfirmDailyClose = asyncHandler(async (req, res) => {
 
   const prefix = getTenantPrefix(req);
   await assertTenantUser(prefix, req.user.id);
-  const { start: targetDate, dateKey } = parseDateRange(date);
+  const { start: targetDate, dateKey } = dailyCloseRange(date);
   const dailyCloseModel = prisma[`${prefix}DailyClose`];
 
   const existing = await dailyCloseModel.findFirst({ where: { date: targetDate } });
@@ -448,7 +411,7 @@ export const reopenDay = asyncHandler(async (req, res) => {
 
   const prefix = getTenantPrefix(req);
   await assertTenantUser(prefix, req.user.id);
-  const { start: targetDate, dateKey } = parseDateRange(date);
+  const { start: targetDate, dateKey } = dailyCloseRange(date);
   const dailyCloseModel = prisma[`${prefix}DailyClose`];
 
   const existing = await dailyCloseModel.findFirst({ where: { date: targetDate } });
@@ -474,7 +437,7 @@ export const getCounterAuditLedger = asyncHandler(async (req, res) => {
   const { date } = req.query;
   if (!date) throw new ApiError(400, 'Date is required');
   const prefix = getTenantPrefix(req);
-  const { start: targetDate } = parseDateRange(date);
+  const { start: targetDate } = dailyCloseRange(date);
 
   const ledger = await prisma[`${prefix}CounterAuditLedger`].findUnique({
     where: { date: targetDate },
@@ -490,7 +453,7 @@ export const submitCounterAuditLedger = asyncHandler(async (req, res) => {
   if (!date) throw new ApiError(400, 'Date is required');
   const prefix = getTenantPrefix(req);
   await assertTenantUser(prefix, req.user.id);
-  const { start: targetDate, dateKey } = parseDateRange(date);
+  const { start: targetDate, dateKey } = dailyCloseRange(date);
 
   const ledger = await prisma[`${prefix}CounterAuditLedger`].upsert({
     where: { date: targetDate },

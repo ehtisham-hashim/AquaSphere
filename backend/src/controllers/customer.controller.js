@@ -6,7 +6,6 @@ import { getTenantPrefix } from '../utils/tenant.js';
 import { createAuditLog } from '../utils/auditLog.js';
 import { sendSuccess } from '../utils/response.js';
 import { broadcastEvent } from '../utils/sseBus.js';
-import { broadcastDashboardUpdate } from './analytics.controller.js';
 import Papa from 'papaparse';
 import {
   getCustomerReturnableCustodyBreakdown,
@@ -970,7 +969,6 @@ export const deleteCustomer = asyncHandler(async (req, res) => {
     });
   }, { maxWait: 10000, timeout: 30000 });
 
-  broadcastDashboardUpdate(prefix);
   broadcastEvent(prefix, 'CUSTOMER_UPDATED', { deletedCustomerId: id });
   broadcastEvent(prefix, 'ORDER_UPDATED');
   broadcastEvent(prefix, 'INVENTORY_CHANGED');
@@ -1226,7 +1224,6 @@ export const settleCustomerLumpSumPayment = asyncHandler(async (req, res) => {
     return { customer: updatedCustomer, settledOrders, settledSpotSales, newCustomerBalance };
   }, { maxWait: 10000, timeout: 30000 });
 
-  broadcastDashboardUpdate(prefix);
   broadcastEvent(prefix, 'CUSTOMER_UPDATED', { customerId });
   broadcastEvent(prefix, 'ORDER_UPDATED');
   broadcastEvent(prefix, 'COUNTER_SALE_CREATED');
@@ -1494,7 +1491,6 @@ export const bulkImportCustomers = asyncHandler(async (req, res) => {
     return created;
   }, { maxWait: 15000, timeout: 45000 });
 
-  broadcastDashboardUpdate(prefix);
   broadcastEvent(prefix, 'CUSTOMER_UPDATED', { bulkImportedCount: importedCustomers.length });
 
   return sendSuccess(res, {

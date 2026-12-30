@@ -345,6 +345,25 @@ export const WhatsAppTemplates = {
   },
 
   /**
+   * Reminder to hand back empty 19L bottles on the next delivery.
+   */
+  bottleReturnReminder: (customer, isWadaana = false) => {
+    const brand = isWadaana ? 'Wadaana Water & Beverages' : 'AquaSphere Pure Water';
+    const deposit = Number(customer.deposit || 0);
+    return [
+      `Assalam-o-Alaikum *${customer.name}*,`,
+      `This is a friendly reminder from *${brand}* regarding *${customer.bottles} unreturned 19L empty bottles* under your account.${deposit > 0 ? ` (Security Deposit on record: Rs. ${deposit.toLocaleString()})` : ''}`,
+      ``,
+      `Please have the empty bottles ready for our retrieval vehicle on our next delivery run. Thank you!`
+    ].join('\n');
+  },
+
+  /**
+   * Opening line for a customer with a note; the note says what it is about.
+   */
+  followUp: (customer) => `Assalam-o-Alaikum ${customer.name}, following up regarding: ${customer.remarks || ''}`,
+
+  /**
    * Friendly re-engagement message for inactive accounts.
    */
   inactivityReengagement: (customer, isWadaana = false) => {

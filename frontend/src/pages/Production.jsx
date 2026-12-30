@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { 
   AlertTriangle, 
   Plus, 
@@ -23,6 +24,8 @@ export default function Production() {
   const { tenant, isWadaana } = useTenant();
   const { user } = useAuth();
   const isOwner = user?.role === 'OWNER';
+  const canLogBatch = isOwner || user?.role === 'PRODUCTION_MANAGER';
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [batches, setBatches] = useState(() => {
     const cached = peekCachedData(`${API}/production`, { headers: { 'x-tenant': tenant } });
@@ -37,6 +40,8 @@ export default function Production() {
     return !(cached?.success && Array.isArray(cached.data));
   });
   const hasLoadedRef = useRef(!loading);
+  // True once the list came from the server; the cached list may miss new batches
+  const isFreshRef = useRef(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -62,6 +67,7 @@ export default function Production() {
 
       if (itemsData.success) setItems(itemsData.data || []);
       if (batchesData.success) {
+        isFreshRef.current = true;
         setBatches(batchesData.data || []);
         hasLoadedRef.current = true;
       }
@@ -78,6 +84,26 @@ export default function Production() {
   }, [tenant]);
 
   useLiveEvent(['PRODUCTION_UPDATED', 'INVENTORY_CHANGED'], () => fetchData(true));
+
+  // Dashboard shortcuts: ?new=1 opens the batch form, ?complete=<id> opens the form that completes one batch
+  const isNewParam = searchParams.has('new');
+  const completeParam = searchParams.get('complete');
+  useEffect(() => {
+    if (!canLogBatch) return;
+    if (isNewParam) {
+      setIsModalOpen(true);
+    } else if (completeParam && isFreshRef.current) {
+      if (batches.some(b => b.id === completeParam && b.status === 'PENDING')) {
+        setCompletingBatchId(completeParam);
+        setIsCompleteModalOpen(true);
+      } else {
+        toast.error('This batch is no longer waiting');
+      }
+    } else {
+      return;
+    }
+    setSearchParams({}, { replace: true });
+  }, [canLogBatch, isNewParam, completeParam, batches, setSearchParams]);
 
   const handleLogBatch = async (payload) => {
     setSubmitting(true);
@@ -191,7 +217,7 @@ export default function Production() {
       <PageHeader
         title="Production Batches"
         actions={
-          (isOwner || user?.role === 'PRODUCTION_MANAGER') && (
+          canLogBatch && (
             <button
               onClick={() => setIsModalOpen(true)}
               className="btn-primary"

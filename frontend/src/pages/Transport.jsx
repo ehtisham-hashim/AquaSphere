@@ -128,6 +128,15 @@ export default function Transport() {
   const [isDeletingExpense, setIsDeletingExpense] = useState(false);
   const hasExpensesLoadedRef = useRef(!loadingExpenses);
 
+  // Dashboard shortcut: ?new=1 opens the vehicle expense form
+  const isNewParam = searchParams.has('new');
+  useEffect(() => {
+    if (!isNewParam) return;
+    setActiveTab('expenses');
+    setIsExpenseModalOpen(true);
+    setSearchParams({}, { replace: true });
+  }, [isNewParam, setSearchParams]);
+
   const handleConfirmDeleteExpense = async () => {
     if (!expenseToDelete) return;
     setIsDeletingExpense(true);

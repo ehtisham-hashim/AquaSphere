@@ -1,222 +1,103 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
-import { Link } from 'react-router-dom';
-import { 
-  Plus, 
-  ArrowRightLeft, 
-  AlertTriangle, 
-  Factory, 
-  RefreshCw 
-} from 'lucide-react';
-import { API_URL as API } from '../../utils/api';
+import { Plus } from 'lucide-react';
 import { useTenant } from '../../context/TenantContext';
-import ProductionKPICards from './production/ProductionKPICards';
-import ProductionChart from './production/ProductionChart';
-import ProductionRecentRuns from './production/ProductionRecentRuns';
-import FinishedGoodsBreakdown from './production/FinishedGoodsBreakdown';
-import RawMaterialHealthPanel from './production/RawMaterialHealthPanel';
-import ProductionScrapLossWidget from './production/ProductionScrapLossWidget';
-import { TimeframeDropdown } from '../ui';
+import { useDashboard } from '../../hooks/useDashboard';
+import DashboardLayout from './DashboardLayout';
+import { DailyCloseBar, FigureList } from './dashboardParts';
+import { formatCount, productGroups } from './dashboardText';
+import { RowList, SegmentedTotal } from './infographics';
+import { lowStockGroup, recentBatchesGroup, waitingBatchesGroup } from './workGroups';
+
+const TREND = {
+  title: 'Units made',
+  rows: 'unitsMadeTrend',
+  series: { key: 'units', name: 'Units made' },
+  format: formatCount,
+  wholeOnly: true,
+  emptyText: 'Nothing was produced during this period.'
+};
+const BREAKDOWNS = [
+  {
+    title: 'Broken bottles',
+    rows: 'brokenTrend',
+    split: 'brokenSplit',
+    series: [{ key: 'small', name: '0.5L' }, { key: 'other', name: 'Other sizes' }],
+    format: formatCount,
+    wholeOnly: true,
+    emptyText: 'No bottles were broken during this period.'
+  },
+  { title: 'Most made products', items: 'mostMade', format: formatCount, emptyText: 'Nothing was produced during this period.' },
+  {
+    title: 'Finished stock now',
+    items: 'finishedStock',
+    format: formatCount,
+    describe: (item) => `${formatCount(item.factory)} at the factory, ${formatCount(item.warehouse)} in the warehouse`,
+    emptyText: 'No finished products are in stock.'
+  }
+];
+const TOOLS = [
+  { id: 'transfer', to: '/inventory?transfer=1', title: 'Transfer stock', detail: 'Between factory and warehouse' },
+  { id: 'close', to: '/daily-close', title: 'Daily close', detail: 'Confirm the production numbers of today' }
+];
 
 export default function ProductionDashboardView() {
-  const { tenant, isWadaana } = useTenant();
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [timeframe, setTimeframe] = useState('1_MONTH');
-  const [selectedDays, setSelectedDays] = useState('30');
-
-  const handleTimeframeChange = (tf) => {
-    setTimeframe(tf);
-    if (tf === 'TODAY' || tf === 'DAILY' || tf === 'YESTERDAY') setSelectedDays('1');
-    else if (tf === 'LAST_3_DAYS') setSelectedDays('3');
-    else if (tf === '1_WEEK') setSelectedDays('7');
-    else if (tf === '1_MONTH') setSelectedDays('30');
-    else if (tf === '1_YEAR') setSelectedDays('365');
-  };
-
-  const fetchDashboardData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch(`${API}/analytics/production-dashboard?tenant=${tenant}&days=${selectedDays}&timeframe=${timeframe}`, {
-        headers: { 'x-tenant': tenant },
-        credentials: 'include'
-      });
-      const json = await res.json();
-      if (json.success) {
-        setData(json.data);
-      } else {
-        setError(json.message || 'Failed to load production analytics');
-      }
-    } catch (err) {
-      console.error(err);
-      setError('Network error loading production dashboard');
-    } finally {
-      setLoading(false);
-    }
-  }, [tenant, selectedDays, timeframe]);
-
-  useEffect(() => {
-    fetchDashboardData();
-  }, [fetchDashboardData]);
-
-  const {
-    todaysProduction = {},
-    dailyProductionHistory = [],
-    finishedGoods = [],
-    rawMaterialHealth = [],
-    lowStockCount = 0,
-    pendingBatchesCount = 0,
-    recentBatches = [],
-    dailyClose = {},
-    mineralMetrics = {}
-  } = data || {};
-
-
-  // Top 5 raw materials closest to reorder level (ascending by stock ratio)
-  const sortedRawMaterials = useMemo(() => {
-    return [...rawMaterialHealth]
-      .sort((a, b) => {
-        const ratioA = a.reorderLevel > 0 ? (a.cachedQty / a.reorderLevel) : 999;
-        const ratioB = b.reorderLevel > 0 ? (b.cachedQty / b.reorderLevel) : 999;
-        return ratioA - ratioB;
-      })
-      .slice(0, 5);
-  }, [rawMaterialHealth]);
-
-  // Recharts data formatting
-  const chartData = useMemo(() => {
-    return dailyProductionHistory.map(d => {
-      if (isWadaana) {
-        return {
-          day: d.day,
-          date: d.date,
-          'Pure 0.5L': Number(d.qtyPure05L || 0),
-          'Pure 1.5L': Number(d.qtyPure15L || 0),
-          'Mix 0.5L': Number(d.qtyMix05L || 0),
-          'Mix 1.5L': Number(d.qtyMix15L || 0),
-          'Other Units': Number(d.customUnits || 0),
-          'Broken / Waste': Number(d.totalWaste || 0)
-        };
-      }
-      return {
-        day: d.day,
-        date: d.date,
-        '19L Bottles': Number(d.total19L || 0),
-        '1.5L Packs': Number(d.packs15L || 0),
-        '0.5L Packs': Number(d.packs05L || 0),
-        'Other Units': Number(d.customUnits || 0),
-        'Broken / Waste': Number(d.totalWaste || 0)
-      };
-    });
-  }, [dailyProductionHistory, isWadaana]);
-
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
-        <RefreshCw className="w-7 h-7 text-slate-400 animate-spin" />
-        <p className="text-xs font-semibold text-slate-500">Loading Production Dashboard...</p>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="p-6 bg-slate-50 border border-slate-200 rounded-2xl text-center text-slate-800">
-        <AlertTriangle className="w-8 h-8 text-amber-600 mx-auto mb-2" />
-        <p className="font-bold text-sm">{error}</p>
-        <button onClick={fetchDashboardData} className="mt-3 px-4 py-2 bg-slate-800 text-white font-bold text-xs rounded-xl shadow-xs">
-          Retry Loading
-        </button>
-      </div>
-    );
-  }
-
-  const companyTitle = isWadaana ? 'Wadaana Ind.' : 'AquaSphere';
+  const { isWadaana } = useTenant();
+  const dashboard = useDashboard('production');
+  const groups = productGroups(isWadaana);
 
   return (
-    <div className="space-y-6 pb-6 text-slate-800">
-      {/* Header Banner */}
-      <div className="card-surface p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="badge-brand">
-              {companyTitle} • OPERATIONS
-            </span>
-            <span className="text-xs text-slate-400 font-medium">Production Control</span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight mt-1 flex items-center gap-2">
-            <Factory className="w-6 h-6 text-brand" /> Production & Inventory Dashboard
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Real-time monitoring of factory runs, finished goods stock, and raw material health.
-          </p>
-        </div>
-
-        {/* Action Bar & Timeframe */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs text-slate-400 font-medium">Timeframe:</span>
-            <TimeframeDropdown value={timeframe} onChange={handleTimeframeChange} />
-          </div>
-
-          <div className="h-5 w-[1px] bg-slate-200 hidden sm:block" />
-
-          <Link to="/production" className="btn-primary text-xs">
-            <Plus size={15} /> Log Batch
-          </Link>
-          <Link to="/inventory" className="btn-secondary text-xs">
-            <ArrowRightLeft size={15} className="text-slate-400" /> Transfer Stock
-          </Link>
-        </div>
-      </div>
-
-      {/* KPI Summary Cards */}
-      <ProductionKPICards
-        todaysProduction={todaysProduction}
-        finishedGoods={finishedGoods}
-        lowStockCount={lowStockCount}
-        dailyClose={dailyClose}
-        pendingBatchesCount={pendingBatchesCount}
-        isWadaana={isWadaana}
-        mineralMetrics={mineralMetrics}
-        timeframe={timeframe}
-      />
-
-      {/* 1. Upper Operations Workspace: Analytics & Plant Status */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-        {/* Left: Production Chart (8 cols) */}
-        <div className="lg:col-span-8">
-          <ProductionChart
-            chartData={chartData}
-            selectedDays={selectedDays}
-            setSelectedDays={setSelectedDays}
-            isWadaana={isWadaana}
+    <DashboardLayout
+      dashboard={dashboard}
+      subtitle="What was made and which materials run low"
+      mainAction={{ label: 'Log batch', to: '/production?new=1', icon: <Plus size={16} aria-hidden="true" /> }}
+      keyFigures={[
+        { key: 'main', label: `${groups.main} made` },
+        { key: 'other', label: `${groups.other} made` },
+        { key: 'batches', label: 'Batches logged' },
+        { key: 'broken', label: 'Broken bottles', lowerIsBetter: true }
+      ]}
+      trend={TREND}
+      rightNow={({ materials, mineralLitres, dailyClose }) => (
+        <>
+          <SegmentedTotal
+            total={materials.total}
+            unit={`material${materials.total === 1 ? '' : 's'}`}
+            warning={materials.low + materials.out > 0 && `${formatCount(materials.low + materials.out)} to reorder`}
+            stages={[
+              { name: 'Out of stock', count: materials.out, colorClass: 'bg-rose-600' },
+              { name: 'Below reorder level', count: materials.low, colorClass: 'bg-amber-500' },
+              { name: 'Enough', count: materials.available, colorClass: 'bg-slate-400' }
+            ]}
           />
-        </div>
-
-        {/* Right: Scrap Loss & Raw Material Health (4 cols) */}
-        <div className="lg:col-span-4 space-y-4">
-          <ProductionScrapLossWidget timeframe={timeframe} showDropdown={false} />
-          <RawMaterialHealthPanel
-            sortedRawMaterials={sortedRawMaterials}
-          />
-        </div>
-      </div>
-
-      {/* 2. Lower Operations Workspace: Recent Runs & Finished Goods side-by-side */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-        <div className="lg:col-span-7">
-          <ProductionRecentRuns
-            recentBatches={recentBatches}
-            isWadaana={isWadaana}
-          />
-        </div>
-        <div className="lg:col-span-5">
-          <FinishedGoodsBreakdown
-            finishedGoods={finishedGoods}
-          />
-        </div>
-      </div>
-    </div>
+          {mineralLitres !== null && (
+            <FigureList rows={[{ label: 'Minerals in stock are enough for', value: `${formatCount(mineralLitres)} litres` }]} />
+          )}
+          <DailyCloseBar dailyClose={dailyClose} />
+        </>
+      )}
+      breakdowns={BREAKDOWNS}
+      breakdownHeight={348}
+      workTitle="Work list"
+      workGroups={({ workList }) => [
+        lowStockGroup(workList.lowStock, false),
+        waitingBatchesGroup(workList.waitingBatches),
+        recentBatchesGroup(workList.recentBatches)
+      ]}
+      sidePanels={[
+        { title: 'Tools', rows: 2, flush: true, render: () => <RowList rows={TOOLS} /> },
+        {
+          title: 'Materials lost in production',
+          ofPeriod: true,
+          rows: 5,
+          isEmpty: (data) => data.materialsLost.total === 0,
+          emptyText: 'No material was lost during this period.',
+          render: ({ materialsLost: { total, rows } }) => (
+            <>
+              <FigureList rows={rows.map((m) => ({ label: m.name, value: `${formatCount(m.quantity)} ${m.unit}` }))} />
+              {total > rows.length && <p className="mt-auto pt-[12px] text-[12px] leading-[16px] text-slate-500">The {rows.length} largest of {total} materials</p>}
+            </>
+          )
+        }
+      ]}
+    />
   );
 }

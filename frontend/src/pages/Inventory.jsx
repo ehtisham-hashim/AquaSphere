@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { 
   InventoryHeader, 
@@ -20,6 +21,7 @@ export default function Inventory() {
   const isOwner = user?.role === 'OWNER';
 
   const canTransferStock = isOwner || user?.role === 'PRODUCTION_MANAGER';
+  const [searchParams, setSearchParams] = useSearchParams();
   const canAddFinishedGood = isOwner || user?.role === 'ADMIN' || user?.role === 'PRODUCTION_MANAGER';
 
   const [items, setItems] = useState(() => {
@@ -87,6 +89,14 @@ export default function Inventory() {
   }, [fetchInventoryData]);
 
   useLiveEvent(['INVENTORY_CHANGED', 'PRODUCTION_UPDATED', 'PURCHASE_CREATED', 'COUNTER_SALE_CREATED'], () => fetchInventoryData(true));
+
+  // Dashboard shortcut: ?transfer=1 opens the stock transfer form
+  const isTransferParam = searchParams.has('transfer');
+  useEffect(() => {
+    if (!isTransferParam) return;
+    setIsTransferModalOpen(true);
+    setSearchParams({}, { replace: true });
+  }, [isTransferParam, setSearchParams]);
 
   // Filter and sort transactions by selected product, movement, and timeframe
   const filteredTransactions = useMemo(() => {

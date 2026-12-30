@@ -1,4 +1,4 @@
-/** Infographic 4: one total, one segmented bar, one row per stage */
+/** Infographic 4: one total, one segmented bar, one row per stage. A stage may carry a `detail`, such as its amount. */
 export function SegmentedTotal({ total, unit, warning, stages }) {
   return (
     <div>
@@ -17,7 +17,8 @@ export function SegmentedTotal({ total, unit, warning, stages }) {
           <li key={s.name} className="flex items-center gap-[8px] text-[13px] leading-[18px] text-slate-700">
             <span aria-hidden="true" className={`size-[10px] shrink-0 rounded-[2px] ${s.colorClass}`} />
             <span className="flex-1">{s.name}</span>
-            <span className="font-semibold tabular-nums text-slate-900">{s.count.toLocaleString('en-US')}</span>
+            {s.detail && <span className="text-[12px] tabular-nums text-slate-500">{s.detail}</span>}
+            <span className="min-w-[32px] text-right font-semibold tabular-nums text-slate-900">{s.count.toLocaleString('en-US')}</span>
           </li>
         ))}
       </ul>

@@ -5,7 +5,6 @@ import { getTenantPrefix } from '../utils/tenant.js';
 import { createAuditLog } from '../utils/auditLog.js';
 import { sendSuccess } from '../utils/response.js';
 import { broadcastEvent } from '../utils/sseBus.js';
-import { broadcastDashboardUpdate } from './analytics.controller.js';
 
 /** Retrieves catalog items with recipe relations */
 export const getItems = asyncHandler(async (req, res) => {
@@ -722,7 +721,6 @@ export const deleteItem = asyncHandler(async (req, res) => {
   }, { maxWait: 10000, timeout: 30000 });
 
   broadcastEvent(prefix, 'INVENTORY_CHANGED', { deletedItemId: id });
-  broadcastDashboardUpdate(prefix);
   return sendSuccess(res, null, 200, { message: `Item "${item.name}" permanently deleted successfully` });
 });
 

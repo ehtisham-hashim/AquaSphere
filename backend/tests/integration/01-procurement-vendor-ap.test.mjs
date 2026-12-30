@@ -5,7 +5,7 @@ import { prisma } from '../../src/config/db.js';
 import { createPurchase, recordPurchasePayment, updatePurchase } from '../../src/controllers/purchase.controller.js';
 import { getVendorById } from '../../src/controllers/vendor.controller.js';
 import { getDailySummary } from '../../src/controllers/analytics.controller.js';
-import { getAdminDashboard } from '../../src/controllers/adminDashboard.controller.js';
+import { getAdminDashboard } from '../../src/controllers/dashboard.controller.js';
 import { invokeHandler } from './helpers/mockExpress.js';
 import { SandboxTracker } from './helpers/sandboxCleanup.js';
 
@@ -168,7 +168,7 @@ test('Live Postgres Integration 1: Procurement, Raw Material Inflow, Vendor AP L
 
     // Cross-Page Check: Admin Dashboard (/admin)
     const adminReq = {
-      query: { timeframe: 'TODAY' },
+      query: { period: 'today' },
       headers: { 'x-tenant-id': prefix },
       user: { role: 'ADMIN' }
     };

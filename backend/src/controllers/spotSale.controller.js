@@ -1,7 +1,6 @@
 import { prisma } from '../config/db.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
-import { broadcastDashboardUpdate } from './analytics.controller.js';
 import { broadcastEvent } from '../utils/sseBus.js';
 import { getTenantPrefix } from '../utils/tenant.js';
 import { createAuditLog } from '../utils/auditLog.js';
@@ -620,7 +619,6 @@ export const createSpotSale = asyncHandler(async (req, res) => {
     });
   }, { maxWait: 10000, timeout: 30000 });
 
-  broadcastDashboardUpdate(prefix);
   broadcastEvent(prefix, 'COUNTER_SALE_CREATED', { saleId: spotSale.id });
   broadcastEvent(prefix, 'INVENTORY_CHANGED');
   return sendSuccess(res, spotSale, 201);
@@ -669,7 +667,6 @@ export const updateSpotSale = asyncHandler(async (req, res) => {
     performedBy: req.user?.name || req.user?.id || 'System'
   });
 
-  broadcastDashboardUpdate(prefix);
   broadcastEvent(prefix, 'COUNTER_SALE_CREATED', { saleId: id });
   broadcastEvent(prefix, 'INVENTORY_CHANGED');
 
@@ -910,7 +907,6 @@ export const deleteSpotSale = asyncHandler(async (req, res) => {
     });
   }, { maxWait: 10000, timeout: 30000 });
 
-  broadcastDashboardUpdate(prefix);
   broadcastEvent(prefix, 'COUNTER_SALE_CREATED', { saleId: id, deleted: true });
   broadcastEvent(prefix, 'INVENTORY_CHANGED');
   return sendSuccess(res, null, 200, { message: 'Counter sale deleted and inventory restored successfully.' });

@@ -1,7 +1,7 @@
 import { prisma } from '../config/db.js';
+import { VEHICLE_COST_CATEGORIES } from '../constants/expenseCategories.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
-import { broadcastDashboardUpdate } from './analytics.controller.js';
 import { broadcastEvent } from '../utils/sseBus.js';
 import { uploadImage } from '../utils/cloudinaryUpload.js';
 import { getTenantPrefix } from '../utils/tenant.js';
@@ -52,16 +52,14 @@ export const getExpenses = asyncHandler(async (req, res) => {
     where.vehicleId = vehicleId.trim();
   }
 
-  const TM_ALLOWED_CATEGORIES = ['Fuel / Transport', 'Fuel', 'Vehicle Repairs', 'Vehicle Repair', 'Maintenance'];
-
   if (category && category !== 'ALL') {
-    if (req.user?.role === 'TRANSPORT_MANAGER' && !TM_ALLOWED_CATEGORIES.includes(category)) {
+    if (req.user?.role === 'TRANSPORT_MANAGER' && !VEHICLE_COST_CATEGORIES.includes(category)) {
       where.category = '__BLOCKED__';
     } else {
       where.category = category;
     }
   } else if (req.user?.role === 'TRANSPORT_MANAGER' && !where.vehicleId) {
-    where.category = { in: TM_ALLOWED_CATEGORIES };
+    where.category = { in: VEHICLE_COST_CATEGORIES };
   }
 
   const hasPagination = Boolean(limit || page || cursor);
@@ -369,9 +367,8 @@ export const createExpense = asyncHandler(async (req, res) => {
     throw new ApiError(400, `Invalid Category. Must be one of: ${VALID_CATEGORIES.join(', ')}`);
   }
 
-  const TM_ALLOWED_CATEGORIES = ['Fuel / Transport', 'Fuel', 'Vehicle Repairs', 'Vehicle Repair', 'Maintenance'];
   if (req.user?.role === 'TRANSPORT_MANAGER') {
-    if (!TM_ALLOWED_CATEGORIES.includes(category)) {
+    if (!VEHICLE_COST_CATEGORIES.includes(category)) {
       throw new ApiError(403, 'Transport managers are only permitted to log vehicle expenses (Fuel, Vehicle Repairs, Maintenance).');
     }
     if (!vehicleId) {
@@ -417,7 +414,6 @@ export const createExpense = asyncHandler(async (req, res) => {
     performedBy: req.user?.id || 'SYSTEM'
   });
 
-  broadcastDashboardUpdate(prefix);
   broadcastEvent(prefix, 'EXPENSE_LOGGED', { expenseId: expense.id, category, amount: expense.amount });
   return sendSuccess(res, expense, 201);
 });
@@ -492,7 +488,6 @@ export const deleteExpense = asyncHandler(async (req, res) => {
       broadcastEvent(prefix, 'PURCHASE_CREATED', { deletedPurchaseId: purchaseId });
       broadcastEvent(prefix, 'EXPENSE_LOGGED', { deletedExpenseId: id });
       broadcastEvent(prefix, 'INVENTORY_CHANGED');
-      broadcastDashboardUpdate(prefix);
       return sendSuccess(res, { message: 'Raw material purchase expense and inventory reversed successfully' }, 200);
     }
   }
@@ -517,7 +512,6 @@ export const deleteExpense = asyncHandler(async (req, res) => {
       performedBy: req.user?.id || 'SYSTEM'
     });
 
-    broadcastDashboardUpdate(prefix);
     broadcastEvent(prefix, 'EXPENSE_LOGGED', { deletedExpenseId: id });
     return sendSuccess(res, { message: 'Expense deleted successfully' }, 200);
   }
@@ -534,7 +528,6 @@ export const deleteExpense = asyncHandler(async (req, res) => {
         details: { category: legacyExpense.type, amount: legacyExpense.amount, vehicleId: legacyExpense.vehicleId },
         performedBy: req.user?.id || 'SYSTEM'
       });
-      broadcastDashboardUpdate(prefix);
       broadcastEvent(prefix, 'EXPENSE_LOGGED', { deletedExpenseId: id });
       return sendSuccess(res, { message: 'Expense deleted successfully' }, 200);
     }

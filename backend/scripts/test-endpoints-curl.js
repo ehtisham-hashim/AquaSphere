@@ -320,10 +320,10 @@ async function runCurlTests() {
 
     // 14. ANALYTICS & DASHBOARD
     {
-      name: 'GET /api/v1/analytics/dashboard (Positive)',
+      name: 'GET /api/v1/analytics/owner-dashboard (Positive)',
       type: 'positive',
       expectedStatus: 200,
-      curlCmd: `curl -s -w "%{http_code}" "${BASE_URL}/api/v1/analytics/dashboard" -H "Authorization: Bearer ${token}" -H "x-tenant: aquasphere"`
+      curlCmd: `curl -s -w "%{http_code}" "${BASE_URL}/api/v1/analytics/owner-dashboard" -H "Authorization: Bearer ${token}" -H "x-tenant: aquasphere"`
     },
     {
       name: 'GET /api/v1/analytics/production-dashboard (Positive)',
@@ -332,10 +332,10 @@ async function runCurlTests() {
       curlCmd: `curl -s -w "%{http_code}" "${BASE_URL}/api/v1/analytics/production-dashboard" -H "Authorization: Bearer ${token}" -H "x-tenant: aquasphere"`
     },
     {
-      name: 'GET /api/v1/analytics/purchasing-summary (Positive)',
+      name: 'GET /api/v1/analytics/admin-dashboard (Positive)',
       type: 'positive',
       expectedStatus: 200,
-      curlCmd: `curl -s -w "%{http_code}" "${BASE_URL}/api/v1/analytics/purchasing-summary" -H "Authorization: Bearer ${token}" -H "x-tenant: aquasphere"`
+      curlCmd: `curl -s -w "%{http_code}" "${BASE_URL}/api/v1/analytics/admin-dashboard" -H "Authorization: Bearer ${token}" -H "x-tenant: aquasphere"`
     },
 
     // 15. REPORTS
@@ -368,22 +368,10 @@ async function runCurlTests() {
 
     // 17. ADMIN DASHBOARD & ALERTS
     {
-      name: 'GET /api/v1/admin/dashboard (Positive)',
+      name: 'GET /api/v1/admin/notification-alerts (Positive)',
       type: 'positive',
       expectedStatus: 200,
-      curlCmd: `curl -s -w "%{http_code}" "${BASE_URL}/api/v1/admin/dashboard" -H "Authorization: Bearer ${token}" -H "x-tenant: aquasphere"`
-    },
-    {
-      name: 'GET /api/v1/admin/cash-summary (Positive)',
-      type: 'positive',
-      expectedStatus: 200,
-      curlCmd: `curl -s -w "%{http_code}" "${BASE_URL}/api/v1/admin/cash-summary" -H "Authorization: Bearer ${token}" -H "x-tenant: aquasphere"`
-    },
-    {
-      name: 'GET /api/v1/admin/customer-alerts (Positive)',
-      type: 'positive',
-      expectedStatus: 200,
-      curlCmd: `curl -s -w "%{http_code}" "${BASE_URL}/api/v1/admin/customer-alerts" -H "Authorization: Bearer ${token}" -H "x-tenant: aquasphere"`
+      curlCmd: `curl -s -w "%{http_code}" "${BASE_URL}/api/v1/admin/notification-alerts" -H "Authorization: Bearer ${token}" -H "x-tenant: aquasphere"`
     }
   ];
 

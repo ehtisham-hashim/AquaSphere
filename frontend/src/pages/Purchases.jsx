@@ -42,6 +42,8 @@ export default function Purchases() {
     return !(cached?.success && Array.isArray(cached.data));
   });
   const hasLoadedRef = useRef(!loading);
+  // True once the list came from the server; the cached list may miss new purchases
+  const isFreshRef = useRef(false);
 
   // Modal & Selected state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -92,6 +94,7 @@ export default function Purchases() {
       });
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
+        isFreshRef.current = true;
         setPurchases(data.data);
       }
     } catch (err) {
@@ -115,15 +118,26 @@ export default function Purchases() {
     fetchCatalogs();
   });
 
-  // Dashboard shortcut: ?buy=<material id> opens a new purchase with that material selected
+  // Dashboard shortcuts: ?buy=<material id> starts a purchase of that material, ?id=<id> opens a purchase, ?pay=<id> pays it
   const buyParam = searchParams.get('buy');
+  const idParam = searchParams.get('id');
+  const payParam = searchParams.get('pay');
   useEffect(() => {
-    if (!buyParam) return;
-    setMaterialToBuy(buyParam);
-    setEditingPurchase(null);
-    setIsModalOpen(true);
+    if (buyParam) {
+      setMaterialToBuy(buyParam);
+      setEditingPurchase(null);
+      setIsModalOpen(true);
+    } else if ((idParam || payParam) && isFreshRef.current) {
+      const match = purchases.find(p => p.id === (idParam || payParam));
+      if (!match) toast.error('This purchase could not be found');
+      else if (payParam && match.paymentStatus === 'PAID') toast.error('This purchase is already paid');
+      else if (payParam) setPurchaseForPayment(match);
+      else setSelectedPurchase(match);
+    } else {
+      return;
+    }
     setSearchParams({}, { replace: true });
-  }, [buyParam, setSearchParams]);
+  }, [buyParam, idParam, payParam, purchases, setSearchParams]);
 
   // Handlers
   const handleOpenAddModal = () => {

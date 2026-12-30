@@ -12,8 +12,8 @@ const NOW = at('2026-03-31T14:30:00');
 
 const emptyRows = () => ({
   orders: [], spotSales: [], payments: [], expenses: [], purchaseItems: [], recipeItems: [], rawMaterials: [],
-  openOrderCounts: { total: 0, late: 0, dueToday: 0 }, openOrders: [], openBills: [], dailyClose: null,
-  receivables: { _sum: { currentBalance: null } }, vendorLedger: [], bottles: null
+  openOrders: { total: 0, late: 0, dueToday: 0, rows: [] }, openBills: [], dailyClose: null,
+  customerDebt: dec(0), supplierDebt: dec(0), bottlesWithCustomers: null
 });
 const build = (rows, period = 'month', now = NOW) =>
   buildOwnerDashboard({ ...emptyRows(), ...rows }, { now, period, range: resolvePeriod(period, now, at('2026-01-10T09:00:00')) });
@@ -116,15 +116,14 @@ test('material cost uses the weighted purchase price and lists materials without
 test('materials at the reorder level are not low, and materials without a level are not tracked', () => {
   const material = (id, cachedQty, reorderLevel) => ({ id, name: id, unit: 'kg', cachedQty, reorderLevel });
   const { rightNow, workList } = build({ rawMaterials: [material('low', 4, 5), material('equal', 5, 5), material('untracked', 0, 0)] });
-  assert.deepEqual(rightNow.materials, { total: 2, available: 1 });
+  assert.deepEqual(rightNow.materials, { total: 2, available: 1, low: 1, out: 0 });
   assert.deepEqual(workList.lowStock.rows.map((m) => m.id), ['low']);
 });
 
 test('an order due today is not late', () => {
   const open = (id, day) => ({ id, expectedDelivery: new Date(`${day}T00:00:00Z`), customer: { name: id }, items: [] });
   const { rightNow, workList } = build({
-    openOrders: [open('late', '2026-03-29'), open('today', '2026-03-31')],
-    openOrderCounts: { total: 3, late: 1, dueToday: 1 }
+    openOrders: { total: 3, late: 1, dueToday: 1, rows: [open('late', '2026-03-29'), open('today', '2026-03-31')] }
   });
   assert.deepEqual(workList.openOrders.rows.map((o) => o.daysLate), [2, 0]);
   assert.deepEqual(rightNow.openOrders, { total: 3, late: 1, dueToday: 1, dueLater: 1, mostDaysLate: 2 });

@@ -7,8 +7,8 @@ import { createSpotSale } from '../../src/controllers/spotSale.controller.js';
 import { createOrder, deliverOrder, recordOrderPayment } from '../../src/controllers/order.controller.js';
 import { createExpense } from '../../src/controllers/expense.controller.js';
 import { addTransportExpense } from '../../src/controllers/transportExpense.controller.js';
-import { getDailySummary, getDashboardAnalytics } from '../../src/controllers/analytics.controller.js';
-import { getAdminDashboard } from '../../src/controllers/adminDashboard.controller.js';
+import { getDailySummary } from '../../src/controllers/analytics.controller.js';
+import { getAdminDashboard } from '../../src/controllers/dashboard.controller.js';
 import { getCustomerDetails } from '../../src/controllers/customer.controller.js';
 import { getVendorById } from '../../src/controllers/vendor.controller.js';
 import { getReportData } from '../../src/controllers/reports.controller.js';
@@ -66,7 +66,7 @@ test('Live Postgres Integration 6: Unified Cross-Page Ripple Invariants Across D
   // -----------------------------------------------------------------
   const [preSummaryRes, preAdminRes, preVendorRes, preCustRes, preReportRes] = await Promise.all([
     invokeHandler(getDailySummary, { query: { date: todayStr }, headers: { 'x-tenant-id': prefix }, user: { role: 'OWNER' } }),
-    invokeHandler(getAdminDashboard, { query: { timeframe: 'TODAY' }, headers: { 'x-tenant-id': prefix }, user: { role: 'ADMIN' } }),
+    invokeHandler(getAdminDashboard, { query: { period: 'today' }, headers: { 'x-tenant-id': prefix }, user: { role: 'ADMIN' } }),
     invokeHandler(getVendorById, { params: { id: vendor.id }, headers: { 'x-tenant-id': prefix } }),
     invokeHandler(getCustomerDetails, { params: { id: customer.id }, headers: { 'x-tenant-id': prefix } }),
     invokeHandler(getReportData, { params: { reportType: 'profitability' }, query: { period: 'daily' }, headers: { 'x-tenant-id': prefix } })
@@ -201,7 +201,7 @@ test('Live Postgres Integration 6: Unified Cross-Page Ripple Invariants Across D
     // -----------------------------------------------------------------
     const [postSummaryRes, postAdminRes, postVendorRes, postCustRes, postReportRes] = await Promise.all([
       invokeHandler(getDailySummary, { query: { date: todayStr }, headers: { 'x-tenant-id': prefix }, user: { role: 'OWNER' } }),
-      invokeHandler(getAdminDashboard, { query: { timeframe: 'TODAY' }, headers: { 'x-tenant-id': prefix }, user: { role: 'ADMIN' } }),
+      invokeHandler(getAdminDashboard, { query: { period: 'today' }, headers: { 'x-tenant-id': prefix }, user: { role: 'ADMIN' } }),
       invokeHandler(getVendorById, { params: { id: vendor.id }, headers: { 'x-tenant-id': prefix } }),
       invokeHandler(getCustomerDetails, { params: { id: customer.id }, headers: { 'x-tenant-id': prefix } }),
       invokeHandler(getReportData, { params: { reportType: 'profitability' }, query: { period: 'daily' }, headers: { 'x-tenant-id': prefix } })

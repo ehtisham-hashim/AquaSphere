@@ -6,7 +6,6 @@ import { getTenantPrefix } from '../utils/tenant.js';
 import { createAuditLog } from '../utils/auditLog.js';
 import { sendSuccess } from '../utils/response.js';
 import { broadcastEvent } from '../utils/sseBus.js';
-import { broadcastDashboardUpdate } from './analytics.controller.js';
 
 /** Retrieves all vendors with aggregated purchase and payment totals */
 export const getVendors = asyncHandler(async (req, res) => {
@@ -417,7 +416,6 @@ export const recordVendorPayment = asyncHandler(async (req, res) => {
 
   broadcastEvent(prefix, 'VENDOR_UPDATED', { vendorId });
   broadcastEvent(prefix, 'PURCHASE_CREATED', { vendorId });
-  broadcastDashboardUpdate(prefix);
 
   return sendSuccess(res, result.payment, 201, {
     payableBalance: totalPurchases - totalPaid,

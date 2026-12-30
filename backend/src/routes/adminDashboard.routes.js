@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { verifyJWT } from '../middlewares/auth.middleware.js';
-import { getAdminDashboard, getAdminCashSummary, getCustomerAlerts, getNotificationAlerts, syncShrinkWrap } from '../controllers/adminDashboard.controller.js';
+import { getNotificationAlerts, syncShrinkWrap } from '../controllers/adminDashboard.controller.js';
 
 const router = Router();
 
@@ -17,16 +17,7 @@ const adminOnly = (req, res, next) => {
 
 router.use(adminOnly);
 
-// Feature 2: View-Only Dashboard (stock, production, orders — no profit)
-router.get('/dashboard', getAdminDashboard);
-
-// Feature 4: Cash Summary (no profit detail)
-router.get('/cash-summary', getAdminCashSummary);
-
-// Feature 5: Customer Alert Monitoring (read-only)
-router.get('/customer-alerts', getCustomerAlerts);
-
-// Feature 6: Notification Bar Alerts (Customer create, Stock low, Unpaid, Inactive)
+// Notification Bar Alerts (Customer create, Stock low, Unpaid, Inactive)
 router.get('/notification-alerts', getNotificationAlerts);
 
 // Shrink Wrap Sync (Separates 0.5L and 1.5L shrink wrap in DB)

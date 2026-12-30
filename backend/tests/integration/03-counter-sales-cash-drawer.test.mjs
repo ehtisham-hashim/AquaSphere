@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { prisma } from '../../src/config/db.js';
 import { createSpotSale, getTodaySpotSalesSummary } from '../../src/controllers/spotSale.controller.js';
 import { getDailySummary } from '../../src/controllers/analytics.controller.js';
-import { getAdminDashboard } from '../../src/controllers/adminDashboard.controller.js';
+import { getAdminDashboard } from '../../src/controllers/dashboard.controller.js';
 import { invokeHandler } from './helpers/mockExpress.js';
 import { SandboxTracker } from './helpers/sandboxCleanup.js';
 
@@ -152,7 +152,7 @@ test('Live Postgres Integration 3: Walk-in Counter Sales, Base-Unit Deductions &
 
     // Cross-Page Check: Admin Dashboard (/admin)
     const adminRes = await invokeHandler(getAdminDashboard, {
-      query: { timeframe: 'TODAY' },
+      query: { period: 'today' },
       headers: { 'x-tenant-id': prefix },
       user: { role: 'ADMIN' }
     });
