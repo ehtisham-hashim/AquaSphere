@@ -119,6 +119,11 @@ html, body {
   width: 100%;
 }
 
+/* "hidden" would make body a scroll area of its own, which stops sticky headers from sticking */
+body {
+  overflow-x: clip;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

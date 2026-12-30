@@ -1,11 +1,13 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { SEOHead } from '../components/common/SEOHead';
 import { useAuth } from '../context/AuthContext';
-import { Droplet, Lock, Mail, ArrowRight, Loader2, Building2, ShieldCheck, ArrowLeft, RefreshCw } from 'lucide-react';
+import { Droplet, Lock, Mail, ArrowRight, Loader2, Building2, ShieldCheck, ArrowLeft, RefreshCw, Eye, EyeOff } from 'lucide-react';
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [tenant, setTenant] = useState('aquasphere'); // 'aquasphere' or 'wadaana'
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -202,7 +204,7 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="flex min-h-dvh bg-background">
       <SEOHead 
         title="Portal Login | AquaSphere & Wadaana ERP"
         description="Secure customer and management access portal for AquaSphere Mineral Water and Wadaana Industries."
@@ -255,22 +257,35 @@ export default function Login() {
       </div>
 
       {/* Right Login / 2FA Panel */}
-      <div className="w-full lg:w-1/2 flex flex-col items-center justify-center p-8 sm:p-12">
-        
+      <div className="w-full lg:w-1/2 flex flex-col items-center px-5 py-6 sm:p-10">
+        {/* Automatic margins above and below keep the form in the middle of the space that is left */}
+        <div className="w-full max-w-md lg:max-w-none mb-auto pb-6">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 py-2 text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors"
+          >
+            <ArrowLeft size={16} aria-hidden="true" /> Back to website
+          </Link>
+        </div>
+
         {/* Tenant Switcher Tabs (Only visible in Step 1) */}
         {!is2FAStep && (
           <div className="w-full max-w-md mb-8">
-            <div className="flex p-1 space-x-1 bg-slate-100 rounded-xl border border-slate-200/80">
+            <div role="group" aria-label="Company" className="flex p-1 space-x-1 bg-slate-100 rounded-xl border border-slate-200/80">
               <button
+                type="button"
+                aria-pressed={!isWadaana}
                 onClick={() => { setTenant('aquasphere'); setError(''); }}
-                className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-semibold rounded-lg transition-all ${!isWadaana ? 'bg-white text-emerald-700 shadow-2xs font-bold' : 'text-slate-500 hover:text-slate-900'}`}
+                className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-semibold rounded-lg transition-all ${!isWadaana ? 'bg-white text-emerald-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'}`}
               >
                 <Droplet className="w-4 h-4" />
                 AquaSphere
               </button>
               <button
+                type="button"
+                aria-pressed={isWadaana}
                 onClick={() => { setTenant('wadaana'); setError(''); }}
-                className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-semibold rounded-lg transition-all ${isWadaana ? 'bg-white text-sky-600 shadow-2xs font-bold' : 'text-slate-500 hover:text-slate-900'}`}
+                className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-semibold rounded-lg transition-all ${isWadaana ? 'bg-white text-sky-600 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'}`}
               >
                 <Building2 className="w-4 h-4" />
                 Wadaana
@@ -279,7 +294,7 @@ export default function Login() {
           </div>
         )}
 
-        <div className="w-full max-w-md space-y-6">
+        <div className="w-full max-w-md mb-auto pb-6 space-y-6">
           
           {/* STEP 1: Standard Email & Password Form */}
           {!is2FAStep ? (
@@ -304,23 +319,26 @@ export default function Login() {
 
               <form onSubmit={handleSubmit} className="space-y-5 mt-8">
                 {error && (
-                  <div className="p-3.5 bg-rose-50 text-rose-700 border border-rose-200/60 rounded-xl text-xs font-semibold flex items-center gap-2">
+                  <div role="alert" className="p-3.5 bg-rose-50 text-rose-700 border border-rose-200/60 rounded-xl text-sm font-medium flex items-center gap-2">
                     <span>{error}</span>
                   </div>
                 )}
 
                 <div className="space-y-4">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                      Email Address
+                    <label htmlFor="login-email" className="block text-sm font-medium text-slate-700">
+                      Email address
                     </label>
                     <div className="relative">
                       <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                       <input
+                        id="login-email"
+                        name="email"
                         type="email"
+                        autoComplete="username"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        className={`w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-4 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:bg-white focus:ring-2 ${isWadaana ? 'focus:border-sky-500 focus:ring-sky-200' : 'focus:border-emerald-500 focus:ring-emerald-200'}`}
+                        className={`w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-4 h-12 text-base sm:text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:bg-white focus:ring-2 ${isWadaana ? 'focus:border-sky-500 focus:ring-sky-200' : 'focus:border-emerald-500 focus:ring-emerald-200'}`}
                         placeholder="name@example.com"
                         required
                       />
@@ -328,21 +346,30 @@ export default function Login() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                        Password
-                      </label>
-                    </div>
+                    <label htmlFor="login-password" className="block text-sm font-medium text-slate-700">
+                      Password
+                    </label>
                     <div className="relative">
                       <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                       <input
-                        type="password"
+                        id="login-password"
+                        name="password"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        className={`w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-4 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:bg-white focus:ring-2 ${isWadaana ? 'focus:border-sky-500 focus:ring-sky-200' : 'focus:border-emerald-500 focus:ring-emerald-200'}`}
+                        className={`w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-4 h-12 text-base sm:text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:bg-white focus:ring-2 ${isWadaana ? 'focus:border-sky-500 focus:ring-sky-200' : 'focus:border-emerald-500 focus:ring-emerald-200'}`}
                         placeholder="••••••••"
                         required
                       />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((shown) => !shown)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-0.5 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:text-slate-900 transition-colors"
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -350,10 +377,13 @@ export default function Login() {
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className={`inline-flex items-center justify-center rounded-xl text-sm font-semibold transition-all text-white shadow-xs h-11 w-full active:scale-[0.98] disabled:opacity-50 ${isWadaana ? 'bg-sky-600 hover:bg-sky-700' : 'bg-emerald-600 hover:bg-emerald-700'}`}
+                  className={`group inline-flex items-center justify-center rounded-xl text-sm font-semibold transition-all text-white shadow-xs h-12 w-full active:scale-[0.98] disabled:opacity-50 ${isWadaana ? 'bg-sky-600 hover:bg-sky-700' : 'bg-emerald-600 hover:bg-emerald-700'}`}
                 >
                   {isLoading ? (
-                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <>
+                      <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                      <span>Signing in...</span>
+                    </>
                   ) : (
                     <>
                       <span className="relative z-10">Sign in to {isWadaana ? 'Wadaana' : 'AquaSphere'}</span>
@@ -371,44 +401,46 @@ export default function Login() {
               <button
                 type="button"
                 onClick={handleBackToLogin}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-slate-700 transition"
+                className="inline-flex items-center gap-1.5 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 transition"
               >
-                <ArrowLeft size={14} /> Back to Sign In
+                <ArrowLeft size={16} aria-hidden="true" /> Back to sign in
               </button>
 
               {/* Step 2 Header Badge */}
-              <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xl space-y-6">
+              <div className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-200/80 shadow-xl space-y-6">
                 <div className="flex items-start gap-3.5">
                   <div className={`w-10 h-10 rounded-2xl flex items-center justify-center font-bold text-base shrink-0 text-white shadow-sm ${isWadaana ? 'bg-sky-600' : 'bg-emerald-600'}`}>
                     2
                   </div>
                   <div className="space-y-1">
-                    <h3 className="text-lg font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
-                      <span>Verification Code Sent</span>
+                    <h3 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+                      <span>Verification code sent</span>
                       <ShieldCheck size={18} className={isWadaana ? 'text-sky-600' : 'text-emerald-600'} />
                     </h3>
-                    <p className="text-xs text-slate-500 font-medium leading-relaxed">
+                    <p className="text-sm text-slate-600 leading-relaxed">
                       We've sent a 6-digit verification code to your email{' '}
-                      <strong className="text-slate-700 font-mono">{emailMask}</strong>.
+                      <strong className="text-slate-800 font-mono break-words">{emailMask}</strong>.
                     </p>
                   </div>
                 </div>
 
                 {error && (
-                  <div className="p-3 bg-rose-50 text-rose-700 border border-rose-200/60 rounded-xl text-xs font-semibold">
+                  <div role="alert" className="p-3 bg-rose-50 text-rose-700 border border-rose-200/60 rounded-xl text-sm font-medium">
                     {error}
                   </div>
                 )}
 
                 {/* 6-Digit Segmented OTP Input */}
                 <div className="space-y-2">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 text-center">
-                    Enter 6-Digit OTP Code
-                  </label>
+                  <p id="otp-label" className="text-sm font-medium text-slate-700 text-center">
+                    Enter the 6-digit code
+                  </p>
                   
                   <div 
+                    role="group"
+                    aria-labelledby="otp-label"
                     onPaste={handlePaste}
-                    className="flex justify-center gap-2 sm:gap-2.5"
+                    className="flex justify-center gap-1.5 sm:gap-2.5"
                   >
                     {otp.map((digit, idx) => (
                       <input
@@ -416,12 +448,14 @@ export default function Login() {
                         ref={(el) => { otpInputsRef.current[idx] = el; }}
                         type="text"
                         inputMode="numeric"
+                        autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                        aria-label={`Digit ${idx + 1} of 6`}
                         pattern="[0-9]*"
                         maxLength="1"
                         value={digit}
                         onChange={(e) => handleDigitChange(idx, e.target.value)}
                         onKeyDown={(e) => handleKeyDown(idx, e)}
-                        className={`w-11 h-14 sm:w-12 sm:h-16 text-center text-2xl font-mono font-extrabold rounded-2xl border bg-slate-50/70 transition-all outline-none ${
+                        className={`flex-1 min-w-0 max-w-12 h-14 sm:h-16 text-center text-2xl font-mono font-extrabold rounded-2xl border bg-slate-50/70 transition-all outline-none ${
                           digit 
                             ? isWadaana 
                               ? 'border-sky-500 bg-sky-50/30 text-sky-950 ring-2 ring-sky-200' 
@@ -435,21 +469,21 @@ export default function Login() {
 
                 {/* Resend Action & Timer */}
                 <div className="text-center pt-2 border-t border-slate-100 flex flex-col items-center gap-2">
-                  <div className="text-xs text-slate-500">
-                    Didn't receive code?{' '}
+                  <div className="text-sm text-slate-600">
+                    Didn't receive the code?{' '}
                     {cooldown > 0 ? (
                       <span className="font-mono font-bold text-slate-700">
-                        Resend Code in {cooldown}s
+                        Resend in {cooldown}s
                       </span>
                     ) : (
                       <button
                         type="button"
                         onClick={handleResend}
                         disabled={isResending}
-                        className={`font-bold hover:underline inline-flex items-center gap-1 ${isWadaana ? 'text-sky-600' : 'text-emerald-600'}`}
+                        className={`font-bold hover:underline inline-flex items-center gap-1 py-2 ${isWadaana ? 'text-sky-600' : 'text-emerald-600'}`}
                       >
                         {isResending && <RefreshCw size={12} className="animate-spin" />}
-                        Resend Code
+                        Resend code
                       </button>
                     )}
                   </div>
@@ -465,10 +499,10 @@ export default function Login() {
                   {isVerifying ? (
                     <div className="flex items-center gap-2">
                       <Loader2 className="w-5 h-5 animate-spin" />
-                      <span>Verifying Owner Identity...</span>
+                      <span>Checking code...</span>
                     </div>
                   ) : (
-                    <span>Authorize & Sign In</span>
+                    <span>Verify and sign in</span>
                   )}
                 </button>
               </div>

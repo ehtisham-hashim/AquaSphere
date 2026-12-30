@@ -17,6 +17,7 @@ export const CERTIFICATE_SECTIONS = [
         validity: 'Valid through Dec 2026',
         badge: 'PSQCA Certified',
         image: '/images/certificates/cert-6.jpg',
+        preview: '/images/certificates/small/cert-6.jpg',
         pdfUrl: '/pdfs/certificates/certificate-6.pdf',
         description: 'Official certification for Bottled Drinking Water under National Pakistan Standard PS:4633.'
       },
@@ -28,6 +29,7 @@ export const CERTIFICATE_SECTIONS = [
         validity: 'Active & Verified',
         badge: 'Plant Verified',
         image: '/images/certificates/cert-2.jpg',
+        preview: '/images/certificates/small/cert-2.jpg',
         pdfUrl: '/pdfs/certificates/certificate-2.pdf',
         description: 'Authorized municipal commercial water purification and hygienic bottling operations.'
       },
@@ -39,6 +41,7 @@ export const CERTIFICATE_SECTIONS = [
         validity: 'Registered Class 32',
         badge: 'IPO Pakistan',
         image: '/images/certificates/cert-1.jpg',
+        preview: '/images/certificates/small/cert-1.jpg',
         pdfUrl: '/pdfs/certificates/certificate-1.pdf',
         description: 'Official registered trademark for AquaSphere pure drinking water in 500ml, 1500ml, and 19L packaging.'
       }
@@ -57,6 +60,7 @@ export const CERTIFICATE_SECTIONS = [
         validity: 'Incorporated Entity',
         badge: 'SECP Registered',
         image: '/images/certificates/cert-4.jpg',
+        preview: '/images/certificates/small/cert-4.jpg',
         pdfUrl: '/pdfs/certificates/certificate-4.pdf',
         description: 'Aqua Sphere (SMC-Private) Limited incorporated under the Companies Act 2017.'
       },
@@ -68,6 +72,7 @@ export const CERTIFICATE_SECTIONS = [
         validity: 'Active Taxpayer List (ATL)',
         badge: 'FBR Verified',
         image: '/images/certificates/cert-5.jpg',
+        preview: '/images/certificates/small/cert-5.jpg',
         pdfUrl: '/pdfs/certificates/certificate-5.pdf',
         description: 'Verified Active Corporate Taxpayer status for Aqua Sphere (SMC-Private) Limited.'
       },
@@ -79,6 +84,7 @@ export const CERTIFICATE_SECTIONS = [
         validity: 'Statutory Compliance',
         badge: 'Govt. Accredited',
         image: '/images/certificates/cert-3.jpg',
+        preview: '/images/certificates/small/cert-3.jpg',
         pdfUrl: '/pdfs/certificates/certificate-3.pdf',
         description: 'Certified industrial labor standards and worker welfare compliance.'
       }

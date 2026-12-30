@@ -170,7 +170,7 @@ export default function Certificates({ initialTab = 'certificates' }) {
                       <div className="cert-card-img-box">
                         <div className="cert-card-img-frame">
                           <img
-                            src={cert.image}
+                            src={cert.preview}
                             alt={cert.title}
                             loading="lazy"
                           />
@@ -186,7 +186,7 @@ export default function Certificates({ initialTab = 'certificates' }) {
                         <div className="cert-card-top-info">
                           <div className="cert-card-badge-row">
                             <span className="cert-badge-pill">{cert.badge}</span>
-                            <span className="text-[11px] font-semibold text-slate-500">{cert.validity}</span>
+                            <span className="text-xs font-semibold text-slate-500">{cert.validity}</span>
                           </div>
                           <h3 className="cert-card-title">{cert.title}</h3>
                           <p className="cert-card-authority">{cert.authority}</p>
@@ -199,7 +199,7 @@ export default function Certificates({ initialTab = 'certificates' }) {
                             <span>View Full Certificate</span>
                             <ChevronRight className="w-4 h-4" />
                           </span>
-                          <span className="text-[11px] text-slate-400 font-medium">Click to inspect</span>
+                          <span className="cert-card-hint text-xs text-slate-500 font-medium">Click to inspect</span>
                         </div>
                       </div>
                     </article>

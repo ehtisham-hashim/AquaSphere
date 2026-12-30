@@ -61,7 +61,7 @@
     linear-gradient(180deg, #f8fbfe 0%, #ffffff 40%, #f0f7fd 100%);
   position: relative;
   isolation: isolate;
-  overflow-x: hidden;
+  overflow-x: clip; /* not "hidden": that would stop the header from sticking */
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
@@ -71,6 +71,31 @@
 .lp *::before,
 .lp *::after {
   box-sizing: border-box;
+}
+
+/* Section links stop below the sticky header */
+html:has(.lp) {
+  scroll-padding-top: 4rem;
+}
+
+@media (min-width: 640px) {
+  html:has(.lp) {
+    scroll-padding-top: 5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp *,
+  .lp *::before,
+  .lp *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.lp :focus-visible {
+  outline: 2px solid var(--lp-blue-500);
+  outline-offset: 2px;
 }
 
 /* --------------------------------------------------------------------------
@@ -111,9 +136,11 @@
   line-height: 1.2;
   letter-spacing: -0.025em;
   margin-bottom: 14px;
+  text-wrap: balance;
 }
 
 .lp-section-subtitle {
+  text-wrap: pretty;
   max-width: 660px;
   margin: 0 auto;
   font-size: 16.5px;
@@ -233,6 +260,7 @@
   justify-content: center;
   text-align: center;
   color: #ffffff;
+  background-image: var(--lp-hero-image);
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
@@ -253,7 +281,7 @@
 .lp-hero-inner {
   position: relative;
   z-index: 2;
-  max-width: 880px;
+  max-width: 1040px;
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -291,6 +319,7 @@
   letter-spacing: -0.03em;
   margin-bottom: 20px;
   color: #ffffff;
+  text-wrap: balance;
 }
 
 .lp-hero h1 span:last-child {
@@ -812,6 +841,16 @@
   margin-top: 2px;
 }
 
+.lp-channel-info a {
+  display: inline-block;
+  padding: 4px 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--lp-text-heading);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .lp-contact-form {
   display: flex;
   flex-direction: column;
@@ -908,10 +947,10 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   color: #0f172a;
   margin-bottom: 16px;
 }
@@ -997,8 +1036,25 @@
   fill: none;
   stroke: #ef4444; /* Vibrant accent matching reference */
   stroke-width: 2.5;
-  stroke-linecap: round;
-  transition: stroke-dashoffset 0.05s linear;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+  animation: lpReviewRing 5.5s linear;
+}
+
+@keyframes lpReviewRing {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* Stay on the review while someone is reading it or using the keyboard */
+@media (hover: hover) {
+  .lp-reviews-section:hover .lp-review-ring-progress {
+    animation-play-state: paused;
+  }
+}
+
+.lp-reviews-section:has(:focus-visible) .lp-review-ring-progress {
+  animation-play-state: paused;
 }
 
 .lp-review-avatar-inner {
@@ -1032,13 +1088,18 @@
 }
 
 .lp-reviews-right {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 220px;
+  display: grid;
+  align-items: center;
 }
 
+/* All reviews share one grid cell, so the tallest one sets the height */
 .lp-review-card {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+
+.lp-review-card.is-active {
+  visibility: visible;
   animation: lpFadeIn 0.35s ease-out;
 }
 
@@ -1111,7 +1172,14 @@
 }
 
 /* --------------------------------------------------------------------------
-   RESPONSIVE (Breakpoints: 1100px, 900px, 768px, 480px)
+   CERTIFICATES SECTION (cards are styled in certificates-reports.css)
+   -------------------------------------------------------------------------- */
+.lp-certifications-section {
+  padding: 80px 0;
+}
+
+/* --------------------------------------------------------------------------
+   RESPONSIVE (Breakpoints: 1100px, 900px, 768px, 640px, 480px, 340px)
    -------------------------------------------------------------------------- */
 @media (max-width: 1100px) {
   .lp-reviews-wrapper {
@@ -1130,18 +1198,20 @@
   }
 
   .lp-products {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 24px;
+    gap: 20px;
   }
 
   .lp-about-grid {
     grid-template-columns: 1fr;
-    gap: 28px;
+    gap: 24px;
   }
 
-  .lp-about-highlights {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 16px;
+  .lp-about-pillars {
+    flex-direction: row;
+  }
+
+  .lp-pillar-card {
+    flex: 1;
   }
 }
 
@@ -1167,16 +1237,6 @@
     margin-top: 28px;
   }
 
-  .lp-location-info-bar {
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
-
-  .lp-about-highlights {
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
-
   .lp-project-card {
     min-height: 420px;
   }
@@ -1195,7 +1255,8 @@
     margin-bottom: 20px;
   }
   .lp-reviews-badge {
-    font-size: 11px;
+    font-size: 12px;
+    letter-spacing: 0.05em;
     margin-bottom: 12px;
   }
   .lp-review-quote {
@@ -1229,6 +1290,7 @@
 
   .lp-about-section,
   .lp-products-section,
+  .lp-certifications-section,
   .lp-location-section,
   .lp-contact-section {
     padding: 56px 0;
@@ -1242,6 +1304,7 @@
   .lp-hero {
     min-height: auto;
     padding: 68px 16px 54px;
+    background-image: var(--lp-hero-image-small);
   }
 
   .lp-hero-badge {
@@ -1272,9 +1335,7 @@
   }
 
   .lp-hero-trust-bar {
-    gap: 14px;
-    flex-direction: column;
-    align-items: center;
+    gap: 14px 24px;
     margin-top: 36px;
     padding-top: 24px;
     width: 100%;
@@ -1354,15 +1415,13 @@
     overflow-wrap: break-word;
   }
 
-  /* Products Section: Stack grids to single column & smaller image boxes */
+  /* Products Section: smaller cards */
   .lp-products {
-    grid-template-columns: 1fr;
-    gap: 20px;
+    gap: 16px;
   }
 
   .lp-product {
-    padding: 20px 16px;
-    border-radius: 0;
+    padding: 16px;
   }
 
   .lp-product-image-box {
@@ -1453,6 +1512,22 @@
   }
 }
 
+@media (max-width: 640px) {
+  .lp-products {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .lp-about-pillars {
+    flex-direction: column;
+  }
+
+  .lp-about-highlights,
+  .lp-location-info-bar {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 480px) {
   .lp-reviews-section {
     padding: 38px 0;
@@ -1482,7 +1557,7 @@
     height: 18px;
   }
   .lp-review-quote {
-    font-size: 15.5px;
+    font-size: 16.5px;
     line-height: 1.55;
     margin-bottom: 14px;
   }
@@ -1490,15 +1565,15 @@
     margin-bottom: 12px;
   }
   .lp-review-stars-label {
-    font-size: 12px;
+    font-size: 13px;
   }
   .lp-review-author-line {
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.5;
   }
   /* Small screen & Mobile overflow prevention (320px - 480px) */
   .lp-section-container {
-    padding: 0 12px;
+    padding: 0 16px;
   }
 
   .lp-section-header {
@@ -1506,14 +1581,16 @@
   }
 
   .lp-section-tag {
-    font-size: 11px;
+    font-size: 13px;
+    letter-spacing: 0;
+    text-transform: none;
     padding: 4px 12px;
     margin-bottom: 10px;
     gap: 5px;
   }
 
   .lp-section-title {
-    font-size: 22px;
+    font-size: 25px;
     letter-spacing: -0.02em;
     margin-bottom: 10px;
     overflow-wrap: break-word;
@@ -1521,16 +1598,17 @@
   }
 
   .lp-section-subtitle {
-    font-size: 13.5px;
+    font-size: 15px;
     line-height: 1.5;
     overflow-wrap: break-word;
   }
 
   .lp-about-section,
   .lp-products-section,
+  .lp-certifications-section,
   .lp-location-section,
   .lp-contact-section {
-    padding: 40px 0;
+    padding: 44px 0;
   }
 
   .lp-project {
@@ -1539,12 +1617,14 @@
 
   /* Hero Section */
   .lp-hero {
-    padding: 44px 12px 38px;
+    padding: 48px 16px 40px;
   }
 
   .lp-hero-badge {
-    font-size: 10.5px;
-    padding: 4px 10px;
+    font-size: 13px;
+    letter-spacing: 0;
+    text-transform: none;
+    padding: 5px 12px;
     margin-bottom: 14px;
     gap: 5px;
     line-height: 1.35;
@@ -1552,7 +1632,7 @@
   }
 
   .lp-hero h1 {
-    font-size: 24px;
+    font-size: clamp(27px, 7.8vw, 34px);
     line-height: 1.22;
     margin-bottom: 12px;
     letter-spacing: -0.02em;
@@ -1561,7 +1641,7 @@
   }
 
   .lp-hero p {
-    font-size: 13.5px;
+    font-size: 16px;
     line-height: 1.55;
     margin-bottom: 20px;
     overflow-wrap: break-word;
@@ -1583,29 +1663,29 @@
   .lp-trust-item {
     width: 100%;
     justify-content: center;
-    font-size: 12px;
+    font-size: 14px;
     text-align: center;
   }
 
   /* About Section */
   .lp-about-main-card {
-    padding: 18px 12px;
+    padding: 20px 16px;
   }
 
   .lp-about-badge {
-    font-size: 10.5px;
+    font-size: 12px;
     padding: 3px 8px;
     margin-bottom: 10px;
   }
 
   .lp-about-card-title {
-    font-size: 19px;
+    font-size: 20px;
     margin-bottom: 10px;
     overflow-wrap: break-word;
   }
 
   .lp-about-card-text {
-    font-size: 13.5px;
+    font-size: 15px;
     line-height: 1.55;
     margin-bottom: 16px;
     overflow-wrap: break-word;
@@ -1626,11 +1706,11 @@
   }
 
   .lp-highlight-item div strong {
-    font-size: 13px;
+    font-size: 14.5px;
   }
 
   .lp-highlight-item div span {
-    font-size: 11.5px;
+    font-size: 13px;
     overflow-wrap: break-word;
   }
 
@@ -1639,9 +1719,9 @@
   }
 
   .lp-pillar-card {
-    padding: 14px 12px;
-    gap: 12px;
-    flex-direction: column;
+    padding: 16px;
+    gap: 14px;
+    flex-direction: row;
     align-items: flex-start;
   }
 
@@ -1657,30 +1737,30 @@
   }
 
   .lp-pillar-title {
-    font-size: 16px;
+    font-size: 17px;
     margin-bottom: 4px;
     overflow-wrap: break-word;
   }
 
   .lp-pillar-text {
-    font-size: 13px;
+    font-size: 14.5px;
     line-height: 1.5;
     overflow-wrap: break-word;
   }
 
   /* Wadaana JV banner */
   .lp-project-overlay {
-    padding: 22px 14px;
+    padding: 26px 18px;
   }
 
   .lp-project-tag {
-    font-size: 10.5px;
+    font-size: 12px;
     padding: 4px 10px;
     margin-bottom: 12px;
   }
 
   .lp-project-overlay h2 {
-    font-size: 18px;
+    font-size: 21px;
     line-height: 1.3;
     margin-bottom: 12px;
     overflow-wrap: break-word;
@@ -1688,7 +1768,7 @@
   }
 
   .lp-project-overlay p {
-    font-size: 13px;
+    font-size: 15px;
     line-height: 1.5;
     margin-bottom: 18px;
     overflow-wrap: break-word;
@@ -1696,7 +1776,7 @@
 
   /* Products Section: Smaller image boxes on mobile & stacked footer */
   .lp-product {
-    padding: 14px 12px;
+    padding: 10px;
   }
 
   .lp-product-image-box {
@@ -1706,13 +1786,13 @@
   }
 
   .lp-product-title {
-    font-size: 17px;
+    font-size: 16px;
     margin-bottom: 4px;
     overflow-wrap: break-word;
   }
 
   .lp-product-desc {
-    font-size: 13px;
+    font-size: 13.5px;
     margin-bottom: 12px;
     line-height: 1.45;
     overflow-wrap: break-word;
@@ -1741,7 +1821,7 @@
 
   /* Location Section & Map iframe reduction */
   .lp-location-card {
-    padding: 16px 12px;
+    padding: 18px 16px;
   }
 
   .lp-location-info-bar {
@@ -1760,11 +1840,11 @@
   }
 
   .lp-location-info-item div strong {
-    font-size: 13px;
+    font-size: 14.5px;
   }
 
   .lp-location-info-item div span {
-    font-size: 12px;
+    font-size: 14px;
     overflow-wrap: break-word;
     word-break: break-word;
   }
@@ -1777,18 +1857,18 @@
   .lp-map-box a {
     top: 8px;
     left: 8px;
-    padding: 6px 10px;
-    font-size: 11px;
+    padding: 10px 12px;
+    font-size: 13px;
     max-width: calc(100% - 16px);
   }
 
   /* Contact Section & Form Inputs (16px font-size to prevent iOS zoom) */
   .lp-contact-card {
-    padding: 18px 12px;
+    padding: 20px 16px;
   }
 
   .lp-contact-details-panel {
-    padding: 14px 12px;
+    padding: 16px;
     gap: 12px;
   }
 
@@ -1807,11 +1887,11 @@
   }
 
   .lp-channel-info strong {
-    font-size: 12.5px;
+    font-size: 14px;
   }
 
   .lp-channel-info span {
-    font-size: 12px;
+    font-size: 14.5px;
     overflow-wrap: break-word;
     word-break: break-word;
   }
@@ -1825,7 +1905,7 @@
   }
 
   .lp-form-group label {
-    font-size: 12.5px;
+    font-size: 14px;
   }
 
   .lp-contact-form input,
@@ -1857,8 +1937,8 @@
     align-items: center;
     text-align: center;
     box-sizing: border-box;
-    padding: 12px 16px;
-    font-size: 13.5px;
+    padding: 13px 16px;
+    font-size: 15px;
   }
 
   .lp-hero-actions .lp-btn-primary,
@@ -2217,6 +2297,27 @@
   background-color: #20ba59;
   transform: translateY(-1px);
   box-shadow: 0 6px 16px rgba(37, 211, 102, 0.35);
+}
+
+@media (max-width: 480px) {
+  .lp-product-actions {
+    gap: 6px;
+  }
+  .lp-btn-view-product {
+    padding: 0 4px;
+    height: 42px;
+  }
+  .lp-btn-whatsapp-icon {
+    width: 42px;
+    height: 42px;
+  }
+}
+
+/* Two product columns no longer fit */
+@media (max-width: 340px) {
+  .lp-products {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 900px) {

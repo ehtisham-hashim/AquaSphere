@@ -228,10 +228,10 @@ function ProductShowcaseModal({ products, activeIdx, onClose, onSelectIdx, getWh
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = 'auto';
+      document.documentElement.style.overflow = '';
     };
   }, [activeIdx, totalProducts, onClose, onSelectIdx]);
 
@@ -392,6 +392,98 @@ function ProductShowcaseModal({ products, activeIdx, onClose, onSelectIdx, getWh
   );
 }
 
+const REVIEW_RING_RADIUS = 25;
+
+/** Client reviews. The ring around the active reviewer fills up in CSS; when it is full the next review shows. */
+function ClientReviews({ settings, reviews }) {
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const activeIdx = selectedIdx % reviews.length;
+
+  return (
+    <section id="reviews" className="lp-reviews-section" aria-label="What our clients say">
+      <div className="lp-section-container">
+        <div className="lp-reviews-wrapper">
+          {/* Left Column: Heading and reviewer buttons */}
+          <div className="lp-reviews-left">
+            <div className="lp-reviews-badge">
+              <span className="lp-reviews-badge-square" aria-hidden="true" />
+              <span>{settings.reviews_tag || "TRUSTED BY HOMES & CORPORATE CLIENTS"}</span>
+            </div>
+            <h2 className="lp-reviews-heading">
+              {settings.reviews_title || "What our clients"}{' '}
+              <span className="lp-reviews-accent">{settings.reviews_title_accent || "say"}</span>
+            </h2>
+
+            <div className="lp-reviews-avatars-row" role="tablist" aria-label="Client review selection">
+              {reviews.map((rev, idx) => {
+                const isActive = idx === activeIdx;
+                return (
+                  <button
+                    key={rev.id || idx}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    aria-label={`View review by ${rev.name}`}
+                    onClick={() => setSelectedIdx(idx)}
+                    className={`lp-review-avatar-btn ${isActive ? 'is-active' : ''}`}
+                  >
+                    <svg className="lp-review-ring-svg" width="58" height="58" viewBox="0 0 58 58" aria-hidden="true">
+                      <circle cx="29" cy="29" r={REVIEW_RING_RADIUS} className="lp-review-ring-bg" />
+                      {isActive && (
+                        <circle
+                          cx="29"
+                          cy="29"
+                          r={REVIEW_RING_RADIUS}
+                          pathLength="100"
+                          className="lp-review-ring-progress"
+                          onAnimationEnd={() => setSelectedIdx(activeIdx + 1)}
+                        />
+                      )}
+                    </svg>
+
+                    <div className="lp-review-avatar-inner">
+                      <User className="lp-review-avatar-icon" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Right Column: all reviews share one place, so the page keeps its height when they change */}
+          <div className="lp-reviews-right">
+            {reviews.map((rev, idx) => (
+              <div key={rev.id || idx} className={`lp-review-card ${idx === activeIdx ? 'is-active' : ''}`}>
+                <div className="lp-review-stars-row">
+                  <div className="lp-review-stars" role="img" aria-label={`${rev.rating || 5} out of 5 stars`}>
+                    {[...Array(rev.rating || 5)].map((_, i) => (
+                      <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
+                    ))}
+                  </div>
+                  <span className="lp-review-stars-label">
+                    5.0 Google Rating · {rev.time_ago || "Verified Review"}
+                  </span>
+                </div>
+
+                <blockquote className="lp-review-quote">
+                  “{rev.comment}”
+                </blockquote>
+
+                <div className="lp-review-author-line">
+                  <span className="lp-review-author-name">{rev.name}</span>
+                  <span className="lp-review-author-sep">, </span>
+                  <span className="lp-review-author-role">{rev.role} </span>
+                  <span className="lp-review-author-company">@{rev.company}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function LandingPage() {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [selectedProductIdx, setSelectedProductIdx] = useState(null);
@@ -399,35 +491,13 @@ export default function LandingPage() {
   const [contactSubmitting, setContactSubmitting] = useState(false);
   const [contactStatus, setContactStatus] = useState(null);
 
-  // Reviews Carousel State (Interactive Circular Progress Bar)
-  const reviewsList = (settings.reviews && settings.reviews.length > 0) ? settings.reviews : DEFAULT_SETTINGS.reviews;
-  const [activeReviewIdx, setActiveReviewIdx] = useState(0);
-  const [reviewProgress, setReviewProgress] = useState(0);
-  const [isReviewPaused, setIsReviewPaused] = useState(false);
+  const reviewsList = settings.reviews?.length > 0 ? settings.reviews : DEFAULT_SETTINGS.reviews;
 
+  // Links such as "/#products" on other pages open this page first, so go to the section once it is here
   useEffect(() => {
-    if (isReviewPaused || !reviewsList || reviewsList.length <= 1) return;
-    const intervalMs = 50;
-    const durationMs = 5500;
-    const step = (intervalMs / durationMs) * 100;
-
-    const timer = setInterval(() => {
-      setReviewProgress((prev) => {
-        if (prev >= 100) {
-          setActiveReviewIdx((curr) => (curr + 1) % reviewsList.length);
-          return 0;
-        }
-        return prev + step;
-      });
-    }, intervalMs);
-
-    return () => clearInterval(timer);
-  }, [isReviewPaused, reviewsList, activeReviewIdx]);
-
-  const handleSelectReview = (idx) => {
-    setActiveReviewIdx(idx);
-    setReviewProgress(0);
-  };
+    const id = window.location.hash.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView();
+  }, []);
 
   useEffect(() => {
     fetch('/api/landing-page')
@@ -440,19 +510,10 @@ export default function LandingPage() {
       .catch(() => {});
   }, []);
 
-  // Eagerly preload all product images (both 900w showcase & 500w cards) immediately for zero-latency instant transitions
-  useEffect(() => {
-    const prods = settings.products || DEFAULT_SETTINGS.products;
-    if (!prods || !Array.isArray(prods)) return;
-    prods.forEach((p) => {
-      if (p?.image) {
-        const img900 = new Image();
-        img900.src = optImg(p.image, 900);
-        const img500 = new Image();
-        img500.src = optImg(p.image, 500);
-      }
-    });
-  }, [settings.products]);
+  // The large photo is only needed in the product window, so load it when the visitor reaches for that product
+  const preloadProductPhoto = (product) => {
+    if (product.image) new Image().src = optImg(product.image, 900);
+  };
 
   const getWhatsAppLink = (productName = '') => {
     const rawNumber = settings.whatsapp || '923015072233';
@@ -585,7 +646,10 @@ export default function LandingPage() {
       <section
         id="hero"
         className="lp-hero"
-        style={{ backgroundImage: `url(${optImg(settings.hero_bg_url, 1600)})` }}
+        style={{
+          '--lp-hero-image': `url(${optImg(settings.hero_bg_url, 1600)})`,
+          '--lp-hero-image-small': `url(${optImg(settings.hero_bg_url, 900)})`
+        }}
       >
         <div className="lp-hero-inner">
           <div className="lp-hero-badge">
@@ -767,6 +831,8 @@ export default function LandingPage() {
                       <button
                         type="button"
                         onClick={() => setSelectedProductIdx(idx)}
+                        onPointerEnter={() => preloadProductPhoto(prod)}
+                        onFocus={() => preloadProductPhoto(prod)}
                         className="lp-btn-view-product"
                         aria-label={`View details for ${prod.name}`}
                       >
@@ -793,127 +859,10 @@ export default function LandingPage() {
       </section>
 
       {/* 7. CLIENT REVIEWS SECTION (WHAT OUR CLIENTS SAY) */}
-      <section 
-        id="reviews" 
-        className="lp-reviews-section"
-        onMouseEnter={() => setIsReviewPaused(true)}
-        onMouseLeave={() => setIsReviewPaused(false)}
-        aria-label="What our clients say"
-      >
-        <div className="lp-section-container">
-          <div className="lp-reviews-wrapper">
-            {/* Left Column: Heading and Indicator Avatars with Circular Status Bar */}
-            <div className="lp-reviews-left">
-              <div className="lp-reviews-badge">
-                <span className="lp-reviews-badge-square" aria-hidden="true" />
-                <span>{settings.reviews_tag || "TRUSTED BY HOMES & CORPORATE CLIENTS"}</span>
-              </div>
-              <h2 className="lp-reviews-heading">
-                {settings.reviews_title || "What our clients"}{' '}
-                <span className="lp-reviews-accent">{settings.reviews_title_accent || "say"}</span>
-              </h2>
-
-              {/* Avatar Indicator Circles with Circular Status Ring */}
-              <div 
-                className="lp-reviews-avatars-row" 
-                role="tablist" 
-                aria-label="Client review selection"
-              >
-                {reviewsList.map((rev, idx) => {
-                  const isActive = idx === activeReviewIdx;
-                  // Radius: 25px -> Circumference = 2 * PI * 25 ≈ 157.08
-                  const radius = 25;
-                  const circumference = 2 * Math.PI * radius;
-                  const strokeOffset = isActive 
-                    ? circumference - (circumference * reviewProgress) / 100 
-                    : circumference;
-
-                  return (
-                    <button
-                      key={rev.id || idx}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      aria-label={`View review by ${rev.name}`}
-                      onClick={() => handleSelectReview(idx)}
-                      className={`lp-review-avatar-btn ${isActive ? 'is-active' : ''}`}
-                    >
-                      <svg 
-                        className="lp-review-ring-svg" 
-                        width="58" 
-                        height="58" 
-                        viewBox="0 0 58 58"
-                        aria-hidden="true"
-                      >
-                        {/* Background track circle */}
-                        <circle
-                          cx="29"
-                          cy="29"
-                          r={radius}
-                          className="lp-review-ring-bg"
-                        />
-                        {/* Animated progress status circle */}
-                        {isActive && (
-                          <circle
-                            cx="29"
-                            cy="29"
-                            r={radius}
-                            className="lp-review-ring-progress"
-                            strokeDasharray={circumference}
-                            strokeDashoffset={strokeOffset}
-                          />
-                        )}
-                      </svg>
-
-                      <div className="lp-review-avatar-inner">
-                        <User className="lp-review-avatar-icon" />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Right Column: Quote and Author Info */}
-            <div className="lp-reviews-right">
-              {reviewsList[activeReviewIdx] && (
-                <div 
-                  className="lp-review-card"
-                  key={reviewsList[activeReviewIdx].id || activeReviewIdx}
-                >
-                  {/* Star Rating */}
-                  <div className="lp-review-stars-row">
-                    <div className="lp-review-stars" aria-label="5 out of 5 stars">
-                      {[...Array(reviewsList[activeReviewIdx].rating || 5)].map((_, i) => (
-                        <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
-                      ))}
-                    </div>
-                    <span className="lp-review-stars-label">
-                      5.0 Google Rating · {reviewsList[activeReviewIdx].time_ago || "Verified Review"}
-                    </span>
-                  </div>
-
-                  {/* Main Testimonial Quote */}
-                  <blockquote className="lp-review-quote">
-                    “{reviewsList[activeReviewIdx].comment}”
-                  </blockquote>
-
-                  {/* Reviewer Details */}
-                  <div className="lp-review-author-line">
-                    <span className="lp-review-author-name">{reviewsList[activeReviewIdx].name}</span>
-                    <span className="lp-review-author-sep">, </span>
-                    <span className="lp-review-author-role">{reviewsList[activeReviewIdx].role} </span>
-                    <span className="lp-review-author-company">@{reviewsList[activeReviewIdx].company}</span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </section>
+      <ClientReviews settings={settings} reviews={reviewsList} />
 
       {/* 8. OFFICIAL CERTIFICATIONS & LICENSING (ELEGANCIA-STYLE) */}
-      <section id="certifications" className="py-20 bg-slate-50 border-t border-slate-200/80">
+      <section id="certifications" className="lp-certifications-section bg-slate-50 border-t border-slate-200/80">
         <div className="lp-section-container">
           <div className="lp-section-header">
             <span className="lp-section-tag">
@@ -927,7 +876,7 @@ export default function LandingPage() {
           </div>
 
           {/* Two Stacked Sections of 3 Certificates each */}
-          <div className="space-y-12 max-w-7xl mx-auto mt-10">
+          <div className="max-w-7xl mx-auto mt-10">
             {CERTIFICATE_SECTIONS.map((section, sIdx) => (
               <div key={section.id} className="cert-section-block mb-10">
                 <div className="cert-section-header flex items-center justify-between flex-wrap gap-2">
@@ -962,7 +911,7 @@ export default function LandingPage() {
                         <div className="cert-card-img-box">
                           <div className="cert-card-img-frame">
                             <img
-                              src={cert.image}
+                              src={cert.preview}
                               alt={cert.title}
                               loading="lazy"
                             />
@@ -978,7 +927,7 @@ export default function LandingPage() {
                           <div className="cert-card-top-info">
                             <div className="cert-card-badge-row">
                               <span className="cert-badge-pill">{cert.badge}</span>
-                              <span className="text-[11px] font-semibold text-slate-500">{cert.validity}</span>
+                              <span className="text-xs font-semibold text-slate-500">{cert.validity}</span>
                             </div>
                             <h4 className="cert-card-title">{cert.title}</h4>
                             <p className="cert-card-authority">{cert.authority}</p>
@@ -991,7 +940,7 @@ export default function LandingPage() {
                               <span>View Full Certificate</span>
                               <ChevronRight className="w-4 h-4" />
                             </span>
-                            <span className="text-[11px] text-slate-400 font-medium">Click to inspect</span>
+                            <span className="cert-card-hint text-xs text-slate-500 font-medium">Click to inspect</span>
                           </div>
                         </div>
                       </article>
@@ -1006,7 +955,7 @@ export default function LandingPage() {
           <div className="mt-8 text-center">
             <Link
               to="/certificates"
-              className="inline-flex items-center gap-2 text-sm font-bold text-sky-700 hover:text-sky-800 transition-colors group"
+              className="inline-flex items-center gap-2 py-2 text-sm font-bold text-sky-700 hover:text-sky-800 transition-colors group"
             >
               <span>See all license details & lab test reports</span>
               <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
@@ -1047,7 +996,7 @@ export default function LandingPage() {
                 <Phone className="w-5 h-5 text-sky-600 shrink-0" />
                 <div>
                   <strong>Direct Helpline</strong>
-                  <span>{settings.phone}</span>
+                  <span><a href={`tel:${settings.phone}`} className="hover:text-cyan-600 transition-colors">{settings.phone}</a></span>
                 </div>
               </div>
             </div>
@@ -1244,7 +1193,7 @@ export default function LandingPage() {
                   alt="AquaSphere Pure Drinking Water & Wholesale Bottles Logo" 
                   width="180"
                   height="64"
-                  className="h-16 w-auto object-contain transition-transform duration-300 hover:scale-105" 
+                  className="h-16 w-auto object-contain rounded-lg bg-white px-3 py-1.5 transition-transform duration-300 hover:scale-105" 
                   loading="lazy"
                   decoding="async"
                 />
@@ -1286,16 +1235,16 @@ export default function LandingPage() {
             {/* Col 2: Navigation Links */}
             <div>
               <h3 className="text-sm font-bold text-white uppercase tracking-wider mb-5">Quick Navigation</h3>
-              <ul className="space-y-3 text-sm text-slate-400 font-medium">
-                <li><a href="#hero" className="hover:text-cyan-400 transition-colors">Home</a></li>
-                <li><a href="#products" className="hover:text-cyan-400 transition-colors">Products Range</a></li>
-                <li><a href="#about" className="hover:text-cyan-400 transition-colors">About Aqua Sphere</a></li>
-                <li><Link to="/reports" className="hover:text-cyan-400 transition-colors">Lab Reports</Link></li>
-                <li><Link to="/certificates" className="hover:text-cyan-400 transition-colors">Official Certificates</Link></li>
-                <li><a href="#location" className="hover:text-cyan-400 transition-colors">Plant Location</a></li>
-                <li><a href="#contact" className="hover:text-cyan-400 transition-colors">Contact Support</a></li>
-                <li><Link to="/website-admin" className="hover:text-cyan-400 transition-colors">Website Content Admin</Link></li>
-                <li><a href="https://theaquasphere.org/login" className="hover:text-cyan-400 transition-colors">Software Admin</a></li>
+              <ul className="grid grid-cols-2 md:grid-cols-1 gap-x-4 gap-y-1 text-sm text-slate-400 font-medium">
+                <li><a href="#hero" className="inline-block py-1.5 hover:text-cyan-400 transition-colors">Home</a></li>
+                <li><a href="#products" className="inline-block py-1.5 hover:text-cyan-400 transition-colors">Products Range</a></li>
+                <li><a href="#about" className="inline-block py-1.5 hover:text-cyan-400 transition-colors">About Aqua Sphere</a></li>
+                <li><Link to="/reports" className="inline-block py-1.5 hover:text-cyan-400 transition-colors">Lab Reports</Link></li>
+                <li><Link to="/certificates" className="inline-block py-1.5 hover:text-cyan-400 transition-colors">Official Certificates</Link></li>
+                <li><a href="#location" className="inline-block py-1.5 hover:text-cyan-400 transition-colors">Plant Location</a></li>
+                <li><a href="#contact" className="inline-block py-1.5 hover:text-cyan-400 transition-colors">Contact Support</a></li>
+                <li><Link to="/website-admin" className="inline-block py-1.5 hover:text-cyan-400 transition-colors">Website Content Admin</Link></li>
+                <li><a href="https://theaquasphere.org/login" className="inline-block py-1.5 hover:text-cyan-400 transition-colors">Software Admin</a></li>
               </ul>
             </div>
 
@@ -1309,7 +1258,7 @@ export default function LandingPage() {
                   </div>
                   <div>
                     <span className="block text-xs uppercase tracking-wider text-slate-400 font-semibold mb-0.5">Landline</span>
-                    <a href={`tel:${settings.phone}`} className="text-slate-200 hover:text-cyan-400 transition-colors font-medium">
+                    <a href={`tel:${settings.phone}`} className="inline-block py-1 text-slate-200 hover:text-cyan-400 transition-colors font-medium">
                       {settings.phone}
                     </a>
                   </div>
@@ -1320,7 +1269,7 @@ export default function LandingPage() {
                   </div>
                   <div>
                     <span className="block text-xs uppercase tracking-wider text-slate-400 font-semibold mb-0.5">Email Support</span>
-                    <a href={`mailto:${settings.contact_email || 'info@theaquasphere.org'}`} className="text-slate-200 hover:text-cyan-400 transition-colors font-medium">
+                    <a href={`mailto:${settings.contact_email || 'info@theaquasphere.org'}`} className="inline-block py-1 text-slate-200 hover:text-cyan-400 transition-colors font-medium">
                       {settings.contact_email || 'info@theaquasphere.org'}
                     </a>
                   </div>
@@ -1336,7 +1285,7 @@ export default function LandingPage() {
                       onClick={(e) => handleWhatsAppAction(e)}
                       target="_blank" 
                       rel="noreferrer" 
-                      className="text-slate-200 hover:text-[#25D366] transition-colors font-medium cursor-pointer"
+                      className="inline-block py-1 text-slate-200 hover:text-[#25D366] transition-colors font-medium cursor-pointer"
                     >
                       +{settings.whatsapp}
                     </a>
@@ -1373,11 +1322,11 @@ export default function LandingPage() {
           </div>
 
           {/* Bottom Copyright & Sub-links */}
-          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
+          <div className="pt-6 pb-20 sm:pb-0 flex flex-col sm:flex-row items-center justify-between gap-x-4 gap-y-2 text-xs text-slate-400 text-center sm:text-left">
             <p>© {new Date().getFullYear()} {settings.site_name} Mineral Water. All rights reserved. Purity in Every Drop.</p>
             <div className="flex gap-6">
-              <Link to="/website-admin" className="hover:text-cyan-400 transition-colors">Website Admin</Link>
-              <a href="https://theaquasphere.org/login" className="hover:text-cyan-400 transition-colors">Software Admin</a>
+              <Link to="/website-admin" className="py-2 hover:text-cyan-400 transition-colors">Website Admin</Link>
+              <a href="https://theaquasphere.org/login" className="py-2 hover:text-cyan-400 transition-colors">Software Admin</a>
             </div>
           </div>
         </div>

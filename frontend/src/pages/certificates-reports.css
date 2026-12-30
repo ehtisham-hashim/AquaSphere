@@ -116,6 +116,7 @@
   justify-content: center;
   width: 24px;
   height: 24px;
+  flex-shrink: 0;
   background: #0284c7;
   color: #ffffff;
   font-size: 12px;
@@ -210,7 +211,7 @@
   background: rgba(15, 23, 42, 0.75);
   color: #ffffff;
   padding: 4px 8px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   border-radius: 0;
   opacity: 0;
@@ -247,10 +248,10 @@
 }
 
 .cert-badge-pill {
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.03em;
   padding: 2px 8px;
   border-radius: 0;
   background: #e0f2fe;
@@ -273,7 +274,7 @@
 }
 
 .cert-card-authority {
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 600;
   color: #475569;
   line-height: 1.45;
@@ -281,7 +282,7 @@
 }
 
 .cert-card-number {
-  font-size: 12px;
+  font-size: 13px;
   color: #64748b;
   margin: 0;
   line-height: 1.4;
@@ -296,7 +297,7 @@
 }
 
 .cert-view-link {
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 750;
   color: #0284c7;
   display: inline-flex;
@@ -373,8 +374,43 @@
     grid-template-columns: 1fr;
     gap: 16px;
   }
+  /* Compact card: small preview on the left, text on the right */
+  .cert-card-elegancia {
+    flex-direction: row;
+  }
   .cert-card-img-box {
-    height: 190px;
+    width: 108px;
+    height: auto;
+    flex-shrink: 0;
+    border-bottom: 0;
+    border-right: 1px solid #e2e8f0;
+  }
+  .cert-card-img-frame {
+    position: absolute;
+    inset: 8px;
+    width: auto;
+    height: auto;
+  }
+  .cert-card-zoom-badge,
+  .cert-card-hint {
+    display: none;
+  }
+  .cert-card-body {
+    padding: 14px;
+    min-width: 0;
+  }
+  .cert-card-top-info {
+    margin-bottom: 10px;
+  }
+  .cert-card-badge-row {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .cert-card-footer {
+    padding-top: 10px;
+  }
+  .cert-section-title {
+    font-size: 18px;
   }
   .cert-section-block {
     margin-bottom: 40px;

@@ -202,11 +202,11 @@ export default function CertificateLightboxModal({
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const prevOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = prevOverflow;
+      document.documentElement.style.overflow = prevOverflow;
     };
   }, [activeIdx, certificates.length, onClose, onSelectIdx, handleZoomIn, handleZoomOut, handleResetZoom, toggleFitMode]);
 
